@@ -1,6 +1,6 @@
 # Engineering Ops for Herdr, Android
 
-**v0.1.12 (build 28), public beta** | Source-available | Android companion to [Engineering Ops for Herdr](https://github.com/solveitag/herdr-ops)
+**v0.1.13 (build 29), public beta** | Source-available | Android companion to [Engineering Ops for Herdr](https://github.com/solveitag/herdr-ops)
 
 Monitor engineering work on your phone while your coding agents run on your own desktop. The app connects through a local Python bridge and an authenticated SSH tunnel. It is an independent companion, not an official Herdr app, a replacement for the Herdr terminal, or a hosted service.
 
@@ -10,7 +10,7 @@ Monitor engineering work on your phone while your coding agents run on your own 
   <img src="docs/screenshots/attention.png" alt="Fictional Attention Center" width="215">
 </p>
 
-*Earlier screenshot-style illustrations using fictional data. These are not native captures of build 28.*
+*Earlier screenshot-style illustrations using fictional data. These are not native captures of build 29.*
 
 ## Features
 
@@ -29,6 +29,8 @@ The default setup is read-only. Approval and terminal-preview capabilities requi
 2. Install and open the app on Android 8.0 (API 26) or later. Start with the built-in fictional demo, which works without a desktop connection.
 3. Set up [Engineering Ops on Herdr desktop](https://github.com/solveitag/herdr-ops) with your own integration scope.
 4. Follow [Connection setup](docs/trusted-connection.md) to run the bridge, establish the SSH forward and pair your phone.
+
+**Desktop compatibility:** The public desktop v0.3.6 supports the standalone supervised mobile bridge. Android Help also describes an optional combined desktop service console for newer desktop versions that include `scripts/services.py`. Do not use those combined-console commands with v0.3.6; use the standalone bridge and the desktop's existing provider workers. Never start both bridge startup methods.
 
 Prefer the tested Windows/WSL and Android setup. Other host environments depend on local Herdr Core compatibility and have not received the same native testing. The public desktop release may be older than the mobile reporting contract; missing dates or provider metadata remain unavailable rather than becoming zero. Do not treat activity observations as verified task outcomes.
 
