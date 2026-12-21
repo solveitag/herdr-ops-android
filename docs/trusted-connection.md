@@ -23,6 +23,8 @@ In a separate terminal in that checkout, use `python3 bridge/pairing.py enroll -
 
 ## 2. Run the bridge
 
+**For public desktop v0.3.6:** use the standalone supervised bridge below alongside the desktop's existing provider workers. The Android app's combined-console setup and stop examples require a newer desktop checkout containing `scripts/services.py`. Do not run both methods. Before PC shutdown, finish agent work and handle pending approvals on the desktop; stop only the service processes you intentionally started.
+
 On Windows with WSL, use the same checkout and your actual Windows Herdr home:
 
 ```bash
