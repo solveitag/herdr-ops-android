@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "demo": true,
+  "collectedAt": "2026-01-01T00:00:00Z",
+  "projects": [
+    "Atlas",
+    "Horizon"
+  ],
+  "linear": "Demo",
+  "github": "Demo",
+  "core": "Demo",
+  "linearAt": null,
+  "githubAt": null,
+  "issues": [
+    {
+      "id": "ENG-101",
+      "title": "Add project activity filters",
+      "project": "Atlas",
+      "status": "Todo",
+      "lane": "Queue",
+      "priority": 2,
+      "url": null,
+      "completedAt": null
+    },
+    {
+      "id": "ENG-102",
+      "title": "Improve dashboard loading states",
+      "project": "Atlas",
+      "status": "In Progress",
+      "lane": "In Progress",
+      "priority": 1,
+      "url": null,
+      "completedAt": null
+    },
+    {
+      "id": "ENG-103",
+      "title": "Review export validation",
+      "project": "Horizon",
+      "status": "In Review",
+      "lane": "In Review",
+      "priority": 2,
+      "url": null,
+      "completedAt": null
+    },
+    {
+      "id": "ENG-104",
+      "title": "Add keyboard navigation",
+      "project": "Horizon",
+      "status": "Done",
+      "lane": "Done",
+      "priority": 3,
+      "url": null,
+      "completedAt": "2026-01-01T00:00:00Z"
+    },
+    {
+      "id": "ENG-105",
+      "title": "Document local setup",
+      "project": "Atlas",
+      "status": "Backlog",
+      "lane": "Backlog",
+      "priority": 4,
+      "url": null,
+      "completedAt": null
+    }
+  ],
+  "agents": [
+    {
+      "id": "demo-1",
+      "name": "Engineering Coordinator",
+      "app": "Codex",
+      "state": "working",
+      "ticket": "ENG-102",
+      "unmatched": false,
+      "attention": null,
+      "decision": false
+    },
+    {
+      "id": "demo-2",
+      "name": "Product Engineering",
+      "app": "Codex",
+      "state": "blocked",
+      "ticket": "ENG-103",
+      "unmatched": false,
+      "attention": "Approval requested",
+      "decision": false
+    },
+    {
+      "id": "demo-3",
+      "name": "Independent Review",
+      "app": "Claude Code",
+      "state": "done",
+      "ticket": "ENG-104",
+      "unmatched": false,
+      "attention": null,
+      "decision": false
+    }
+  ],
+  "prs": [
+    {
+      "number": 42,
+      "title": "Dashboard loading states",
+      "project": "Atlas",
+      "ticket": "ENG-102",
+      "state": "OPEN",
+      "draft": false,
+      "checks": "PENDING",
+      "review": "REVIEW_REQUIRED",
+      "mergeable": "MERGEABLE",
+      "url": null,
+      "closedAt": null
+    },
+    {
+      "number": 41,
+      "title": "Improve keyboard navigation",
+      "project": "Atlas",
+      "ticket": "ENG-102",
+      "state": "MERGED",
+      "draft": false,
+      "checks": "SUCCESS",
+      "review": "APPROVED",
+      "mergeable": "MERGEABLE",
+      "url": null,
+      "closedAt": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "reportingVersion": 1,
+  "githubProject": "Atlas"
+}

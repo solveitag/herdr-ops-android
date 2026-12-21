@@ -1,0 +1,16 @@
+Engineering Ops for Herdr
+Copyright 2026 Solve IT Advisory Group LLC
+
+Engineering Ops is a standalone mod that uses Herdr desktop and core APIs.
+Herdr is a separate project. The Herdr desktop app and core are distributed
+under their respective Apache License 2.0 terms:
+https://github.com/herdrdev/herdr-app
+https://github.com/herdrdev/herdr-core
+
+No Herdr executable, built-in mod, branding artwork or SDK is bundled here.
+The additional Commons Clause condition in LICENSE applies to Engineering
+Ops as defined there, not to separately distributed upstream Herdr software.
+The names of interoperable products identify compatibility, not endorsement.
+
+Engineering Ops Mobile is an independent companion under the same terms.
+The integration configuration parser is reused from Engineering Ops for Herdr.

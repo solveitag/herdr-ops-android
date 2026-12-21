@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#122335" android:pathData="M0,0H108V108H0Z" />
+    <!-- Three board lanes, with an active agent signal. Kept inside the adaptive safe zone. -->
+    <path android:fillColor="#30475E" android:pathData="M25,35Q25,29 31,29H77Q83,29 83,35V73Q83,79 77,79H31Q25,79 25,73Z" />
+    <path android:fillColor="#1D3145" android:pathData="M28,35Q28,32 31,32H77Q80,32 80,35V73Q80,76 77,76H31Q28,76 28,73Z" />
+    <path android:fillColor="#B9A6F9" android:pathData="M33,40Q33,37 36,37H42Q45,37 45,40V43Q45,46 42,46H36Q33,46 33,43Z M33,52Q33,49 36,49H42Q45,49 45,52V56Q45,59 42,59H36Q33,59 33,56Z M33,65Q33,62 36,62H42Q45,62 45,65V68Q45,71 42,71H36Q33,71 33,68Z" />
+    <path android:fillColor="#68CAF0" android:pathData="M48,40Q48,37 51,37H57Q60,37 60,40V43Q60,46 57,46H51Q48,46 48,43Z M48,52Q48,49 51,49H57Q60,49 60,52V59Q60,62 57,62H51Q48,62 48,59Z" />
+    <path android:fillColor="#70E0B3" android:pathData="M63,40Q63,37 66,37H72Q75,37 75,40V43Q75,46 72,46H66Q63,46 63,43Z M63,52Q63,49 66,49H72Q75,49 75,52V59Q75,62 72,62H66Q63,62 63,59Z" />
+    <path android:fillColor="#F3F7FC" android:pathData="M65,55L68,58L73,52L74,53L68,61L64,56Z" />
+    <path android:fillColor="#122335" android:pathData="M68,66A8,8 0,1 1,84 66A8,8 0,1 1,68 66Z" />
+    <path android:fillColor="#F9CA67" android:pathData="M71,66A5,5 0,1 1,81 66A5,5 0,1 1,71 66Z" />
+</vector>

@@ -1,0 +1,77 @@
+package com.solveitag.herdropsmobile
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class ModelTest {
+    @Test fun linksRejectWrongHostOrCredentials() {
+        assertEquals("https://linear.app/atlas/issue/ENG-1/hello", safeLink("https://linear.app/atlas/issue/ENG-1/hello", "linear.app"))
+        assertNull(safeLink("https://linear.app.evil.test/atlas/issue/ENG-1", "linear.app"))
+        assertNull(safeLink("https://user@linear.app/atlas/issue/ENG-1", "linear.app"))
+        assertNull(safeLink("http://linear.app/atlas/issue/ENG-1", "linear.app"))
+        assertNull(safeLink("https://linear.app/atlas/issue/ENG-1?token=secret", "linear.app"))
+        assertNull(safeLink("https://github.com/org/repo/issues/1", "github.com"))
+    }
+    @Test fun staleCIIsNotAttention() {
+        val p = Pull(1, "Example", "Atlas", "ENG-1", "OPEN", false, "FAILURE", "REVIEW_REQUIRED", "MERGEABLE", null)
+        assertEquals(listOf("CI failed", "Review required"), pullAttention(p, true))
+        assertTrue(pullAttention(p, false).isEmpty())
+        assertTrue(pullAttention(p.copy(state = "MERGED"), true).isEmpty())
+    }
+    @Test fun screenshotPreferenceDoesNotExposeSettingsOrBackground() {
+        for (live in listOf(false, true)) for (allow in listOf(false, true)) {
+            assertTrue(shouldSecureWindow(live, true, true, allow))
+            assertTrue(shouldSecureWindow(live, false, false, allow))
+        }
+        assertTrue(shouldSecureWindow(true, false, true, false))
+        assertFalse(shouldSecureWindow(true, false, true, true))
+        assertFalse(shouldSecureWindow(false, false, true, false))
+    }
+    @Test fun searchesFields() {
+        assertTrue(matches("eng-1", "Example", "ENG-101"))
+        assertTrue(matches("product engineering", "Product Engineering", null))
+        assertFalse(matches("other", "Example", null))
+    }
+    @Test fun nativeApprovalsAreExplicitAndNeverAvailableInDemo() {
+        val j = org.json.JSONObject("""{"version":1,"demo":false,"collectedAt":"2026-01-01T00:00:00Z","projects":[],"linear":"Unavailable","github":"Unavailable","core":"Current","issues":[],"agents":[],"prs":[],"approvalsEnabled":true}""")
+        val request = org.json.JSONObject().put("id", "a".repeat(32)).put("app", "Codex")
+            .put("name", "Example").put("cwd", "/fictional").put("session", "example")
+            .put("details", """{"command":"printf fictional"}""").put("secondsLeft", 42)
+        j.put("approvals", org.json.JSONArray().put(request))
+        val parsed = parseSnapshot(j.toString())
+        assertTrue(parsed.approvalsEnabled)
+        assertEquals(1, attentionCount(parsed))
+        assertEquals(request.getString("details"), parsed.approvals.single().details)
+        assertTrue(parsed.approvals.single().reviewable)
+        request.put("secondsLeft", 0)
+        assertFalse(parseSnapshot(j.toString()).approvals.single().reviewable)
+        request.put("pending", true)
+        assertTrue(parseSnapshot(j.toString()).approvals.single().reviewable)
+        request.remove("secondsLeft")
+        assertTrue(parseSnapshot(j.toString()).approvals.single().reviewable)
+        request.put("pending", false)
+        assertFalse(parseSnapshot(j.toString()).approvals.single().reviewable)
+        request.put("pending", true)
+        assertTrue(parseSnapshot(j.put("demo", true).toString()).approvals.isEmpty())
+        j.put("demo", false).put("approvalsEnabled", false)
+        assertTrue(parseSnapshot(j.toString()).approvals.isEmpty())
+        j.put("approvalsEnabled", true).put("approvals", org.json.JSONArray().put(request).put(request))
+        assertThrows(IllegalArgumentException::class.java) { parseSnapshot(j.toString()) }
+    }
+    @Test fun optionalAttentionRefsAreCurrentAndValidated() {
+        val j = org.json.JSONObject("""{"version":1,"demo":false,"collectedAt":"2026-01-01T00:00:00Z","projects":[],"linear":"Unavailable","github":"Unavailable","core":"Current","issues":[],"agents":[],"prs":[]}""")
+        val row = org.json.JSONObject("""{"id":"fictional/1","name":"Example","app":"Codex","state":"blocked","ticket":null,"unmatched":false,"attention":"Question","decision":false}""")
+        j.put("agents", org.json.JSONArray().put(row))
+        assertTrue(parseSnapshot(j.toString()).agents.single().attentionRefs.isEmpty())
+        val ref = "a".repeat(64)
+        row.put("attentionRefs", org.json.JSONArray().put(ref))
+        assertEquals(listOf(ref), parseSnapshot(j.toString()).agents.single().attentionRefs)
+        row.put("attentionRefs", org.json.JSONArray().put(ref).put(ref))
+        assertTrue(parseSnapshot(j.toString()).agents.single().attentionRefs.isEmpty())
+        row.put("attentionRefs", org.json.JSONArray().put("invalid"))
+        assertTrue(parseSnapshot(j.toString()).agents.single().attentionRefs.isEmpty())
+        row.put("attentionRefs", org.json.JSONArray().put(ref))
+        j.put("core", "Cached")
+        assertTrue(parseSnapshot(j.toString()).agents.single().attentionRefs.isEmpty())
+    }
+}

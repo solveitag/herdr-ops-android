@@ -1,0 +1,3 @@
+# Engineering Ops Android contributor guidance
+
+Keep integration data local, read-only and scoped. Use fictional fixtures and screenshots. Preserve explicit host opt-ins for current-screen terminal previews and actual pending request-bound Bash approvals. Do not add generic terminal input, automatic approvals, provider writes, cloud telemetry, hidden startup, public network listeners or credential persistence outside the existing trust design. Never commit real data, secrets, approval payloads or terminal output. Test Python and Android before proposing release changes; distinguish native device validation from automated tests. Public CI must not access release signing credentials.
