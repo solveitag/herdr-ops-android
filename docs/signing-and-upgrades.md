@@ -1,6 +1,6 @@
 # Install and verify an official APK
 
-Download only the signed release asset from [GitHub Releases](https://github.com/solveitag/herdr-ops-android/releases). The first public beta is Engineering Ops Mobile 0.1.12, build 28. Enable Android's permission to install apps from your chosen source only as necessary. The app requires Android 8.0 or newer.
+Download only the signed release asset from [GitHub Releases](https://github.com/solveitag/herdr-ops-android/releases). The first public beta is Engineering Ops Mobile 0.1.13, build 29. Enable Android's permission to install apps from your chosen source only as necessary. The app requires Android 8.0 or newer.
 
 The official Android package is `com.solveitag.herdropsmobile`. The public SHA-256 signing certificate fingerprint is:
 
@@ -12,7 +12,7 @@ Verify the published SHA-256 checksum file against the APK and, if you have Andr
 
 ```bash
 sha256sum -c SHA256SUMS.txt
-apksigner verify --verbose --print-certs engineering-ops-mobile-0.1.12-build28.apk
+apksigner verify --verbose --print-certs engineering-ops-mobile-0.1.13-build29.apk
 ```
 
 Check the signer certificate SHA-256 matches the fingerprint above. An APK built independently from source is not the official signed release. The public repository contains no signing key or signing credentials. Official releases are signed separately and released by the maintainer.

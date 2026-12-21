@@ -35,4 +35,18 @@ class HelpContentTest {
         val reconnect = helpSections[1].parts.joinToString(" ") { it.text }
         assertTrue(reconnect.contains("without another code"))
     }
+
+    @Test fun combinedConsoleIsAnAlternativeAndStopUsesOnlyAppHome() {
+        val setup = helpSections.first().parts.joinToString(" ") { it.text }
+        val reconnect = helpSections[1].parts.joinToString(" ") { it.text }
+        val combined = commands.single { it.label == "WSL: combined desktop services and bridge" }.text
+        val stop = commands.single { it.label == "WSL: stop combined services" }.text
+        assertTrue(setup.contains("Do not run both startup methods"))
+        assertTrue(setup.contains("never on the phone"))
+        assertTrue(combined.startsWith("python3 scripts/services.py "))
+        assertTrue(combined.contains("--bridge-repo /path/to/mobile-checkout"))
+        assertEquals("python3 scripts/services.py --home /mnt/c/Users/YOUR_WINDOWS_USER/.config/herdr-app stop", stop)
+        assertTrue(reconnect.contains("Normal shutdown does not revoke device trust"))
+        assertTrue(reconnect.contains("do not force-close it"))
+    }
 }

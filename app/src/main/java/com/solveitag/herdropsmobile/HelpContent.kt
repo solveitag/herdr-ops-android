@@ -20,6 +20,8 @@ internal val helpSections = listOf(
                 "  --enable-terminal-view " + "\\",
                 "  --enable-activity-events"
             ).joinToString("\n"))),
+        HelpPart("Alternative: if you use the Engineering Ops desktop service console, start it from the desktop repository instead of running the standalone bridge above. It can start Linear, GitHub and the existing mobile bridge together. Replace both example paths; use only your configured optional features. Enter read-only provider keys at the hidden prompts on the PC, never on the phone. Do not run both startup methods.",
+            HelpCommand("WSL: combined desktop services and bridge", "python3 scripts/services.py --home /mnt/c/Users/YOUR_WINDOWS_USER/.config/herdr-app --bridge-repo /path/to/mobile-checkout --bridge-windows-core --bridge-approvals --bridge-terminal-view --bridge-activity-events start")),
         HelpPart("3. Keep that terminal running. In Termius, start the authenticated SSH local forward. Local address: 127.0.0.1:$DEFAULT_BRIDGE_PORT on the phone. Remote destination: 127.0.0.1:$DEFAULT_BRIDGE_PORT on the bridge host. Verify the SSH host identity."),
         HelpPart("4. Open a second WSL terminal in the same repository. Generate a one-time enrollment code.",
             HelpCommand("WSL: enroll phone", "python3 bridge/pairing.py enroll")),
@@ -30,11 +32,14 @@ internal val helpSections = listOf(
         HelpPart("Keep the PC awake, Herdr available and the bridge running. Start or reconnect the Termius forward, then open Engineering Ops. A trusted phone should reconnect after a tunnel drop or bridge restart without another code."),
         HelpPart("If the bridge stopped, check for an existing supervisor or server before starting another copy. Run these commands in WSL, not in PowerShell.",
             HelpCommand("WSL: check bridge processes", "pgrep -af 'bridge/(supervise|server)\\.py'")),
-        HelpPart("To stop a manually started bridge, wait until no command approval is pending. Press Ctrl+C in the bridge's own terminal. Restart using the command in Connect for the first time. The supervisor also restarts its server child if it exits unexpectedly."),
+        HelpPart("Before shutting down the PC, finish agent work and resolve or cancel pending approvals on the desktop. If using the standalone bridge, press Ctrl+C in its own terminal. If using the combined desktop service console, press Ctrl+C there, or use the matching stop command from a second WSL terminal in the desktop repository. Type STOP and wait for confirmation. If confirmation is unavailable, inspect the original terminal; do not force-close it."),
+        HelpPart("Stop command for the newer combined console (desktop repository, same app home and Linux user). No credentials or bridge flags are needed.",
+            HelpCommand("WSL: stop combined services", "python3 scripts/services.py --home /mnt/c/Users/YOUR_WINDOWS_USER/.config/herdr-app stop")),
+        HelpPart("Restart using the same startup method as before. The supervised standalone bridge also restarts its server child if it exits unexpectedly. Normal shutdown does not revoke device trust."),
         HelpPart("Check whether the host has a trusted phone enrolled. Run from the bridge repository in WSL.",
             HelpCommand("WSL: check pairing", "python3 bridge/pairing.py status")),
         HelpPart("Do not create a new enrollment code just because the tunnel dropped. Re-enroll only if trust was lost, revoked or removed, or a new phone needs to replace the old one."),
-        HelpPart("Optional: automatic bridge startup at Windows sign-in is supported by the repository's bridge/install-logon-task.ps1 script. It is not installed automatically. See the repository setup guide before enabling it, and still restore the Termius forward after a PC or network restart.")
+        HelpPart("Optional: the standalone bridge supports a separately reviewed owner-installed Windows sign-in task. Do not use it alongside the combined foreground console or reinstall a withdrawn task. See the repository setup guide if using a reviewed independent task, and still restore the Termius forward after a PC or network restart.")
     )),
     HelpSection("Troubleshoot connection", "No connection, pairing errors or partial sync", listOf(
         HelpPart("First check that Termius is connected and forwarding the same local port you entered in Connection settings. The app connects only to the phone's loopback interface; enter the port, not the URL."),
