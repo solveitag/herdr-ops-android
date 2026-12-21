@@ -5,7 +5,7 @@ The app connects to your own desktop. It does not use a central account or cloud
 ## Prerequisites
 
 - Android 8.0 or newer and the official signed APK.
-- Herdr desktop with its existing Core runtime and the [Engineering Ops desktop integration](https://github.com/solveitag/herdr-ops) configured for your projects.
+- Herdr desktop with its existing Core runtime and the [Engineering Ops desktop integration](https://github.com/solveitag/herdr-ops-desktop) configured for your projects.
 - Python 3.10 or newer and Git on the bridge host. Windows with WSL is the tested host setup.
 - An existing authenticated SSH connection from your phone to your bridge host (for example, Termius). Verify the SSH host key. You must already be able to reach that host; this project does not set up SSH, firewall rules or router forwarding.
 
