@@ -19,6 +19,7 @@ from integration_config import parse_integration_config
 from approvals import Approvals, HookServer, SOCKET
 from alert_feed import alert_feed, with_attention_refs
 from core_activity import CoreActivity
+from assignment import assignment_evidence, ASSIGNMENT, CONTEXT
 from pairing import Pairing, TrustStore, Rejected, STATE
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -27,7 +28,7 @@ DEMO = Path(__file__).resolve().parents[1] / "app/src/main/assets/demo.json"
 KEY = re.compile(r"[A-Z][A-Z0-9]{1,11}-[0-9]+")
 LINEAR_URL = re.compile(r"https://linear\.app/[A-Za-z0-9_-]+/issue/([A-Za-z0-9_-]+)(?:/[A-Za-z0-9_-]+)?")
 STATES = {"idle", "working", "done", "blocked", "error"}
-CORE_ADDRESS = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}/)?t[0-9]{1,20}")
+CORE_ADDRESS = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}/)?t[0-9a-z]{1,20}")
 MAX_DETAIL_READS = 8
 MAX_SCREEN_CHARS = 16000
 TERMINAL_ROUTE = re.compile(r"/v1/terminal/([0-9a-f]{64})")
@@ -223,7 +224,7 @@ def enrich_core(raw, detail_reader):
             # use a changed lifecycle or turn to claim a native permission.
             if state != t["status"] and not (state in {"idle", "done"} and t["status"] in {"idle", "done"}):
                 return
-            t["labels"] = {k: detail["labels"][k] for k in ("engineering-ops.ticket", "engineering-ops.decision")
+            t["labels"] = {k: detail["labels"][k] for k in ("engineering-ops.ticket", "engineering-ops.decision", ASSIGNMENT, CONTEXT)
                            if k in detail["labels"]}
             t["report"] = {k: report[k] for k in ("app", "state", "kind") if k in report}
             t["_detailsUnavailable"] = False
@@ -312,22 +313,25 @@ def agents(raw, allowed_tickets, terminal_key=None):
         labels = t.get("labels") or {}
         if not isinstance(labels, dict):
             raise ValueError("Invalid labels")
-        reported = labels.get("engineering-ops.ticket")
-        ticket = reported if isinstance(reported, str) and reported in allowed_tickets else None
+        evidence, reported = assignment_evidence(labels, t.get("turn"), app)
+        if t.get("_detailsUnavailable"):
+            evidence, reported = "unavailable", None
+        ticket = reported if evidence == "current" and reported in allowed_tickets else None
+        last_ticket = reported if evidence in {"stale", "legacy"} and reported in allowed_tickets else None
         decision = labels.get("engineering-ops.decision")
         kind = report.get("kind") if state == "blocked" and report.get("state") == "blocked" else None
         attention = ({"permission": "Approval requested", "question": "Question", "auth": "Auth needed"}.get(kind, "Needs you")
                      if state == "blocked" and isinstance(kind, str) else "Needs you" if state == "blocked"
                      else "Agent error" if state == "error" else None)
-        ticket_report = ("unavailable" if t.get("_detailsUnavailable") else "none" if reported == "none"
-                         else "reported" if isinstance(reported, str) and KEY.fullmatch(reported)
-                         else "not-reported")
+        ticket_report = "current-none" if evidence == "current" and reported == "none" else evidence
         pending = (reported == "none" and decision == "unlinked") or (isinstance(reported, str) and KEY.fullmatch(reported) is not None and decision == reported)
         # No raw terminal argv, cwd, titles, output, other labels or provider credentials.
         name = labels.get("where") or t.get("where") or t.get("name") or app
         output.append({"id": address, "name": label(name, 160), "app": label(app, 100), "state": state,
-                       "ticket": ticket, "unmatched": isinstance(reported, str) and bool(KEY.fullmatch(reported)) and not ticket,
+                       "ticket": ticket, "unmatched": evidence == "current" and isinstance(reported, str) and bool(KEY.fullmatch(reported)) and not ticket,
                        "attention": attention, "decision": bool(pending), "ticketReport": ticket_report})
+        if last_ticket is not None:
+            output[-1]["lastReportedTicket"] = last_ticket
         subject = terminal_subject(t)
         if terminal_key is not None and subject is not None:
             output[-1]["terminalRef"] = terminal_ref(terminal_key, subject)

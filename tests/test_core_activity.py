@@ -12,7 +12,7 @@ from core_activity import CoreActivity
 from server import core_event_command
 
 ROW = {"address":"t1", "state":"live", "turn":1, "status":{"app":"codex","state":"idle","msg":"private message"},
-       "name":"QA agent", "labels":{"engineering-ops.ticket":"ENG-1","private":"secret"},
+       "name":"QA agent", "labels":{"engineering-ops.assignment":"v1:1:ENG-1","private":"secret"},
        "title":"private title","cwd":"/private/path","argv":["secret-command"]}
 
 class CoreActivityTests(unittest.TestCase):
@@ -33,10 +33,34 @@ class CoreActivityTests(unittest.TestCase):
         feed = self.feed.snapshot("a",[{"id":"ENG-1","project":"Atlas"}])
         self.assertEqual(feed["status"],"Current")
         self.assertEqual([e["after"] for e in feed["events"]],["working","done","Turn 2: done"])
-        self.assertTrue(all(e["ticket"]=="ENG-1" for e in feed["events"]))
+        self.assertEqual([e["ticket"] for e in feed["events"]], ["ENG-1", "ENG-1", None])
         self.assertNotIn("secret",json.dumps(feed))
         self.assertNotIn("private",json.dumps(feed))
         self.assertIsNone(self.feed.snapshot("a",[])["events"][0]["ticket"])
+    def test_logical_report_preserved_through_native_turn_and_invalidated_on_prompt(self):
+        expiry=int(time.time())+3600
+        c=f"v2:codex:{'a'*16}:{'b'*32}:{expiry}"
+        n=c.replace("b"*32,"c"*32)
+        labels={"engineering-ops.assignment-context":c,"engineering-ops.assignment":c+":ENG-1"}
+        self.feed.ingest({"seq":0,"terminals":[dict(ROW,labels=labels)]})
+        self.feed.ingest(self.event(1,"turn",{"turn":8,"state":"working"}))
+        self.feed.ingest(self.status(2,"working"))
+        self.feed.ingest(self.event(3,"labels",{"labels":{**labels,"engineering-ops.assignment-context":n}}))
+        self.feed.ingest(self.status(4,"done"))
+        events=self.feed.snapshot("a",[{"id":"ENG-1","project":"Atlas"}])["events"]
+        self.assertEqual([e["ticket"] for e in events],["ENG-1","ENG-1",None])
+        self.assertNotIn(c,json.dumps(events))
+
+    def test_native_letter_id_is_not_dropped(self):
+        row = copy.deepcopy(ROW)
+        row["address"] = "t1c"
+        feed = CoreActivity(lambda: self.scope, lambda: "2026-01-01T00:00:00+00:00", lambda: self.tick)
+        feed.ingest({"seq": 0, "terminals": [row]})
+        feed.ingest(self.event(1, "status", {"status": {"state": "working", "app": "codex"}}, address="t1c"))
+        events = feed.snapshot("a", [{"id": "ENG-1", "project": "Atlas"}])["events"]
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["ticket"], "ENG-1")
+
     def test_missed_scope_heartbeat_and_bounds(self):
         self.feed.ingest(self.status(1,"working"))
         self.feed.ingest({"jsonrpc":"2.0","method":"missed","params":{"seq":5,"terminals":[ROW]}})

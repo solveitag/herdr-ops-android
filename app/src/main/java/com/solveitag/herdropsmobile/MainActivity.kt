@@ -1195,6 +1195,7 @@ private fun LazyListScope.approvalItems(data: Snapshot, search: String, review: 
     val issue = data.issues.singleOrNull { it.id == agent.ticket && !agent.unmatched }
     val terminal = canPreviewTerminal(data, agent)
     val guidance = agentReviewGuidance(agent)?.takeIf { live }
+    val assignmentGuidance = agentAssignmentGuidance(agent)
     val canOpenHerdr = guidance != null && !data.demo && data.core == "Current"
     FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1212,7 +1213,7 @@ private fun LazyListScope.approvalItems(data: Snapshot, search: String, review: 
         if (canOpenHerdr) ActivityAction("Open Herdr") { openHerdr() }
         details?.let { callback -> ActivityAction("Details") { callback() } }
     }
-    if (issue == null && guidance == null && agent.attention == null && !agent.decision) {
+    if (issue == null && guidance == null && assignmentGuidance == null && agent.attention == null && !agent.decision) {
         // Idle/finished agents can fit their context and terminal action on a single compact row.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1222,6 +1223,9 @@ private fun LazyListScope.approvalItems(data: Snapshot, search: String, review: 
         Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (issue != null) Text(issue.title + " · " + issue.status + if (data.linear == "Cached") " (cached)" else "",
             style = MaterialTheme.typography.bodySmall)
+        assignmentGuidance?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (live && agent.state == "working" && issue?.lane == "Done") Text("Active agent on completed ticket",
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (agent.attention != null && agent.attention != "Needs you" || agent.decision) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (agent.attention != null && agent.attention != "Needs you") StatusTag(agent.attention, agent.state)
