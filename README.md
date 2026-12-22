@@ -6,11 +6,11 @@ Monitor engineering work on your phone while your coding agents run on your own 
 
 <p>
   <img src="docs/screenshots/board.png" alt="Fictional Board overview" width="215">
-  <img src="docs/screenshots/agents.png" alt="Fictional Agents view" width="215">
+  <img src="docs/screenshots/agents-v0116.png" alt="Fictional v0.1.16 Agents view showing current ticket assignments" width="215">
   <img src="docs/screenshots/attention.png" alt="Fictional Attention Center" width="215">
 </p>
 
-*Earlier screenshot-style illustrations using fictional data. These are not native captures of build 32.*
+*Fictional screenshot-style illustrations: the Agents view shows v0.1.16 current assignment reporting, while Board and Attention show earlier designs. These are not native captures of build 32.*
 
 ## Features
 
