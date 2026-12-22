@@ -23,9 +23,9 @@ PR = {"number": 12, "title": "Example", "ticketKey": "ENG-101", "headSha": "a" *
       "state": "OPEN", "draft": False, "review": "REVIEW_REQUIRED", "checks": "PENDING",
       "mergeable": "MERGEABLE", "updatedAt": NOW, "closedAt": None}
 CORE = {"terminals": [{"address": "local/t1", "state": "live",
-                      "name": "Example", "status": {"app": "codex", "state": "blocked", "kind": "permission",
+                      "name": "Example", "turn": 10, "status": {"app": "codex", "state": "blocked", "kind": "permission",
                                                        "msg": "private prompt"},
-                      "labels": {"where": "Product Engineering", "engineering-ops.ticket": "ENG-101",
+                      "labels": {"where": "Product Engineering", "engineering-ops.assignment": "v1:10:ENG-101", "engineering-ops.ticket": "ENG-101",
                                  "engineering-ops.decision": "ENG-101", "secret": "private value"},
                       "argv": ["private command"], "cwd": "/private/path", "title": "private output"}]}
 
@@ -136,6 +136,46 @@ class BridgeTests(unittest.TestCase):
         self.save("portable-board.json", self.board)
         self.assertEqual(self.collect()["issues"], [])
 
+    def test_ticket_switch_and_stale_metadata(self):
+        t = copy.deepcopy(CORE["terminals"][0])
+        t["status"]["state"] = "working"
+        self.board["issues"].append(dict(ISSUE, identifier="ENG-102", title="New task", url=None))
+        self.save("portable-board.json", self.board)
+        def agent():
+            return self.collect(lambda: [t])["agents"][0]
+        self.assertEqual(agent()["ticket"], "ENG-101")
+        t["turn"] = 11
+        self.assertIsNone(agent()["ticket"])
+        self.assertEqual(agent()["lastReportedTicket"], "ENG-101")
+        self.assertEqual(agent()["ticketReport"], "stale")
+        t["labels"]["engineering-ops.assignment"] = "v1:11:ENG-102"
+        self.assertEqual(agent()["ticket"], "ENG-102")
+        self.assertEqual(agent()["ticketReport"], "current")
+        self.assertNotIn("lastReportedTicket", agent())
+        t["labels"]["engineering-ops.assignment"] = "v1:11:none"
+        self.assertIsNone(agent()["ticket"])
+        self.assertEqual(agent()["ticketReport"], "current-none")
+        del t["labels"]["engineering-ops.assignment"]
+        self.assertEqual(agent()["ticketReport"], "legacy")
+        self.assertIsNone(agent()["ticket"])
+
+    def test_logical_report_in_compact_roster_keeps_only_scoped_ticket(self):
+        import time
+        expiry=int(time.time())+3600
+        c=f"v2:codex:{'a'*16}:{'b'*32}:{expiry}"
+        roster={"terminals":[{"address":"local/t2z","state":"live","agent":"codex","status":"working","turn":8}]}
+        detail={"address":"local/t2z","state":"live","turn":8,"status":{"app":"codex","state":"working"},
+                "labels":{"engineering-ops.assignment-context":c,"engineering-ops.assignment":c+":ENG-101"}}
+        result=server.agents(server.enrich_core(roster,lambda address:detail),{"ENG-101"})
+        self.assertEqual(result[0]["ticket"],"ENG-101")
+        self.assertEqual(result[0]["ticketReport"],"current")
+        self.assertNotIn(c,json.dumps(result))
+        self.assertIsNone(server.agents(server.enrich_core(roster,lambda address:detail),set())[0]["ticket"])
+        detail["labels"]["engineering-ops.assignment-context"]=c.replace("b"*32,"c"*32)
+        result=server.agents(server.enrich_core(roster,lambda address:detail),{"ENG-101"})
+        self.assertEqual(result[0]["ticketReport"],"stale")
+        self.assertIsNone(result[0]["ticket"])
+
     def test_no_core_fabrication(self):
         def failed():
             raise OSError("private error")
@@ -175,13 +215,13 @@ class BridgeTests(unittest.TestCase):
         roster = {"terminals": [{"address": "local/t1", "state": "live", "agent": "codex",
                                   "status": "blocked", "turn": 10, "where": "Example / 1"}]}
         detail = {"address": "local/t1", "state": "live", "turn": 10, "labels": {
-            "engineering-ops.ticket": "ENG-101", "engineering-ops.decision": "ENG-101", "secret": "private value"},
+            "engineering-ops.assignment": "v1:10:ENG-101", "engineering-ops.ticket": "ENG-101", "engineering-ops.decision": "ENG-101", "secret": "private value"},
             "status": {"app": "codex", "state": "blocked", "kind": "permission", "msg": "private prompt"},
             "argv": ["private command"], "cwd": "/private/path"}
         data = self.collect(lambda: server.enrich_core(roster, lambda address: detail))
         a = data["agents"][0]
         self.assertEqual((a["ticket"], a["ticketReport"], a["attention"], a["decision"]),
-                         ("ENG-101", "reported", "Approval requested", True))
+                         ("ENG-101", "current", "Approval requested", True))
         self.assertNotIn("private", json.dumps(data))
         self.assertNotIn("labels", roster["terminals"][0])
 
@@ -207,14 +247,16 @@ class BridgeTests(unittest.TestCase):
             if address == "local/t1":
                 raise OSError("private failure")
             return {"address": address, "state": "live", "turn": 11,
-                    "status": {"app": "codex", "state": "idle"}, "labels": {"engineering-ops.ticket": "none"}}
+                    "status": {"app": "codex", "state": "idle"}, "labels": {"engineering-ops.assignment": "v1:11:none"}}
         data = self.collect(lambda: server.enrich_core(roster, read))
         self.assertEqual(data["core"], "Current")
-        self.assertEqual([a["ticketReport"] for a in data["agents"]], ["unavailable", "none"])
+        self.assertEqual([a["ticketReport"] for a in data["agents"]], ["unavailable", "current-none"])
         self.assertNotIn("private", json.dumps(data))
 
     def test_detail_command_is_strict_and_read_only(self):
         self.assertEqual(server.core_command(False, "local/t1"), ["hc", "get", "--json", "local/t1"])
+        self.assertEqual(server.core_command(False, "local/t1c"), ["hc", "get", "--json", "local/t1c"])
+        self.assertIn("hc.exe get --json local/t1c;", server.core_command(True, "local/t1c")[-1])
         self.assertIn("hc.exe get --json 127.0.0.1/t5;", server.core_command(True, "127.0.0.1/t5")[-1])
         for bad in ("--help", "local/t1;whoami", "local/t1\nwhoami", "local/t1/extra", "local/t1'"):
             with self.assertRaises(ValueError):

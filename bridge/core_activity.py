@@ -3,6 +3,7 @@ from collections import deque
 import datetime as dt
 import json
 import re
+from assignment import assignment_evidence, ASSIGNMENT, CONTEXT, LEGACY
 import subprocess
 import threading
 import time
@@ -10,7 +11,7 @@ import unicodedata
 
 MAX_LINE = 4 * 1024 * 1024
 STATES = {"idle", "working", "done", "blocked", "error"}
-ADDRESS = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}/)?t[0-9]{1,20}")
+ADDRESS = re.compile(r"(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}/)?t[0-9a-z]{1,20}")
 TICKET = re.compile(r"[A-Z][A-Z0-9]{1,11}-[0-9]+")
 ATTENTION = {"permission": "Approval requested", "question": "Question", "auth": "Auth needed"}
 
@@ -36,11 +37,14 @@ def identity(raw):
     labels = raw.get("labels")
     if not isinstance(labels, dict):
         return None
-    ticket = labels.get("engineering-ops.ticket")
+    evidence, ticket = assignment_evidence(labels, raw.get("turn"), app)
+    if evidence != "current":
+        ticket = None
     return {"address": raw["address"], "app": app, "state": state, "attention": attention,
             "name": text(labels.get("where") or raw.get("where") or raw.get("name") or app, 160) or app,
             "ticket": ticket if isinstance(ticket, str) and TICKET.fullmatch(ticket) else None,
-            "turn": raw.get("turn") if type(raw.get("turn")) is int and 0 <= raw["turn"] <= 2**53-1 else None}
+            "turn": raw.get("turn") if type(raw.get("turn")) is int and 0 <= raw["turn"] <= 2**53-1 else None,
+            "_assignment": {k: labels[k] for k in (ASSIGNMENT, CONTEXT, LEGACY) if k in labels}}
 
 
 class StreamGap(ValueError):
@@ -88,6 +92,9 @@ class CoreActivity:
         self.last = self.monotonic()
 
     def _append(self, row, field, before, after):
+        # Revalidate at observation time, including expiry. Only the scoped ticket goes on the wire.
+        evidence, ticket = assignment_evidence(row["_assignment"], row["turn"], row["app"])
+        row["ticket"] = ticket if evidence == "current" and isinstance(ticket, str) and TICKET.fullmatch(ticket) else None
         self.serial += 1
         self.events.append({"serial": self.serial, "address": row["address"], "app": row["app"],
                             "name": row["name"], "ticket": row["ticket"], "field": field,
@@ -144,17 +151,22 @@ class CoreActivity:
                 if not isinstance(labels, dict):
                     self.rows.pop(address, None)
                     return
-                ticket = labels.get("engineering-ops.ticket")
-                row["ticket"] = ticket if isinstance(ticket, str) and TICKET.fullmatch(ticket) else None
+                row["_assignment"] = {k: labels[k] for k in (ASSIGNMENT, CONTEXT, LEGACY) if k in labels}
+                evidence, ticket = assignment_evidence(labels, row["turn"], row["app"])
+                row["ticket"] = ticket if evidence == "current" and isinstance(ticket, str) and TICKET.fullmatch(ticket) else None
                 if isinstance(labels.get("where"), str):
                     row["name"] = text(labels["where"], 160) or row["app"]
             elif kind == "status":
                 app, state, attention = state_of(payload.get("status"))
                 if state is None or app is None:
                     row["state"], row["attention"] = None, None
+                    row["_assignment"] = {}
+                    row["ticket"] = None
                     return
                 if app != row["app"]:
                     row["app"], row["state"], row["attention"] = app, state, attention
+                    row["ticket"] = None
+                    row["_assignment"] = {}
                     row["name"] = row["name"] or app
                     return
                 if row["state"] is not None and row["state"] != state:
@@ -165,8 +177,8 @@ class CoreActivity:
             elif kind == "turn":
                 turn, state = payload.get("turn"), payload.get("state")
                 if type(turn) is int and 0 <= turn <= 2**53-1 and row["app"] is not None and row["turn"] is not None and turn > row["turn"] and state in STATES:
-                    self._append(row, "Turn", None, f"Turn {turn}: {state}")
                     row["turn"] = turn
+                    self._append(row, "Turn", None, f"Turn {turn}: {state}")
 
     def disconnect(self, reason="Stream ended"):
         with self.lock:

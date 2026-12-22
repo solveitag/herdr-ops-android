@@ -20,3 +20,7 @@ Live screenshot protection is on by default. Only the user-requested foreground 
 Activity uses bounded reduced observations, not a complete audit trail. Bridge Core events are optional and session-only. Closing the desktop or stopping the bridge can cause observation gaps. Persistent shared desktop-to-mobile history is not part of this release.
 
 See [attention rules](attention-contract.md), [recent activity](activity-contract.md), and [reporting rules](reporting.md).
+
+## Current assignment reporting
+
+The bridge accepts only a matching, unexpired local prompt-context report for the exact live agent, or a verified older turn-bound report. Legacy sticky labels are historical. The bridge returns reduced assignment evidence and a scoped cached title, never raw prompt text or the context marker. The optional local prompt hooks write only their own terminal metadata, not provider data or approvals. See [optional reporting](CURRENT_TICKET_REPORTING.md).

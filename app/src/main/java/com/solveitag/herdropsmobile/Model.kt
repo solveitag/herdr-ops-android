@@ -9,7 +9,7 @@ data class Issue(val id: String, val title: String, val project: String, val sta
 data class Agent(val id: String, val name: String, val app: String, val state: String,
                  val ticket: String?, val unmatched: Boolean, val attention: String?, val decision: Boolean,
                  val ticketReport: String = "not-reported", val terminalRef: String? = null,
-                 val attentionRefs: List<String> = emptyList())
+                 val attentionRefs: List<String> = emptyList(), val lastReportedTicket: String? = null)
 data class Pull(val number: Int, val title: String, val project: String, val ticket: String?,
                 val state: String, val draft: Boolean, val checks: String, val review: String,
                 val mergeable: String, val url: String?, val attentionRefs: List<String> = emptyList(), val closedAt: String? = null)
@@ -72,11 +72,26 @@ fun parseSnapshot(raw: String): Snapshot {
     }
     val terminalViewEnabled = !demo && j.optBoolean("terminalViewEnabled", false)
     val agents = j.rows("agents", 1000).map {
+        // Old bridge snapshots have no turn-bound evidence. Keep their reported ID historical.
+        val rawTicket = it.optional("ticket")?.takeIf { id -> issues.any { issue -> issue.id == id } }
+        val rawReport = it.optString("ticketReport", "not-reported")
+        val report = when {
+            demo -> rawReport
+            rawReport == "current" -> "current"
+            rawReport == "current-none" -> "none"
+            rawReport == "none" -> "legacy"
+            rawReport in setOf("unavailable", "legacy", "stale", "invalid") -> rawReport
+            rawTicket != null || rawReport == "reported" -> "legacy"
+            else -> "not-reported"
+        }
+        val currentTicket = rawTicket?.takeIf { demo || report == "current" }
+        val historical = it.optional("lastReportedTicket")?.takeIf { id -> issues.any { issue -> issue.id == id } }
+            ?: rawTicket?.takeIf { report == "legacy" || report == "stale" }
         Agent(it.getString("id"), it.getString("name"), it.getString("app"), it.getString("state"),
-            it.optional("ticket"), it.getBoolean("unmatched"), it.optional("attention"), it.getBoolean("decision"),
-            it.optString("ticketReport", "not-reported").takeIf { report -> report in setOf("unavailable", "none", "reported", "not-reported") } ?: "not-reported",
+            currentTicket, it.getBoolean("unmatched") && (demo || report == "current"), it.optional("attention"), it.getBoolean("decision"),
+            report,
             if (terminalViewEnabled) it.optional("terminalRef")?.takeIf(::validTerminalRef) else null,
-            if (!demo && j.getString("core") == "Current") it.attentionRefs() else emptyList())
+            if (!demo && j.getString("core") == "Current") it.attentionRefs() else emptyList(), historical)
     }
     val prs = j.rows("prs", 1000).map {
         val number = it.getInt("number")

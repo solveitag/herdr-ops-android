@@ -58,6 +58,24 @@ class ModelTest {
         j.put("approvalsEnabled", true).put("approvals", org.json.JSONArray().put(request).put(request))
         assertThrows(IllegalArgumentException::class.java) { parseSnapshot(j.toString()) }
     }
+    @Test fun currentAssignmentOnlyUsesFreshScopedTicket() {
+        val j = org.json.JSONObject("""{"version":1,"demo":false,"collectedAt":"2026-01-01T00:00:00Z","projects":["Atlas"],"linear":"Current","github":"Unavailable","core":"Current","issues":[],"agents":[],"prs":[]}""")
+        val issue = org.json.JSONObject("""{"id":"ENG-1","title":"New title","project":"Atlas","status":"In Progress","lane":"In Progress","priority":2}""")
+        val agent = org.json.JSONObject("""{"id":"fictional/1","name":"Example","app":"Codex","state":"working","ticket":"ENG-1","unmatched":false,"attention":null,"decision":false,"ticketReport":"reported"}""")
+        j.put("issues", org.json.JSONArray().put(issue)).put("agents", org.json.JSONArray().put(agent))
+        assertNull(parseSnapshot(j.toString()).agents.single().ticket)
+        assertEquals("ENG-1", parseSnapshot(j.toString()).agents.single().lastReportedTicket)
+        agent.put("ticketReport", "current")
+        val parsed = parseSnapshot(j.toString())
+        assertEquals("ENG-1", parsed.agents.single().ticket)
+        assertEquals("New title", parsed.issues.single().title)
+        agent.put("ticket", "ENG-99")
+        assertNull(parseSnapshot(j.toString()).agents.single().ticket)
+        agent.put("ticket", org.json.JSONObject.NULL).put("ticketReport", "none")
+        assertEquals("legacy", parseSnapshot(j.toString()).agents.single().ticketReport)
+        agent.put("ticketReport", "current-none")
+        assertEquals("none", parseSnapshot(j.toString()).agents.single().ticketReport)
+    }
     @Test fun optionalAttentionRefsAreCurrentAndValidated() {
         val j = org.json.JSONObject("""{"version":1,"demo":false,"collectedAt":"2026-01-01T00:00:00Z","projects":[],"linear":"Unavailable","github":"Unavailable","core":"Current","issues":[],"agents":[],"prs":[]}""")
         val row = org.json.JSONObject("""{"id":"fictional/1","name":"Example","app":"Codex","state":"blocked","ticket":null,"unmatched":false,"attention":"Question","decision":false}""")

@@ -56,6 +56,13 @@ class DashboardTest {
         assertFalse(agentReviewGuidance(blocked)!!.contains("approve"))
         assertNull(agentReviewGuidance(working))
     }
+    @Test fun staleTicketContextIsHistoricalOnly() {
+        val stale = working.copy(ticket = null, ticketReport = "stale", lastReportedTicket = "ENG-1")
+        assertEquals("Current ticket unknown", agentTicketSummary(stale))
+        assertTrue(agentAssignmentGuidance(stale)!!.contains("Last reported: ENG-1"))
+        assertNull(agentAssignmentGuidance(working.copy(ticketReport = "current")))
+        assertTrue(searchableAgents(data.copy(agents = listOf(stale)), "ENG-1").isEmpty())
+    }
     @Test fun resumeKeepsDashboardButDropsApprovalPayloadAndCurrentAlerts() {
         val request = Approval("a".repeat(32), "Codex", "Example", "/fictional", "example", "fictional request")
         val live = data.copy(approvalsEnabled = true, approvals = listOf(request))

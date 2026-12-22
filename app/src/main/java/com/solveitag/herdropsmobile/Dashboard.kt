@@ -82,8 +82,15 @@ fun agentTicketSummary(agent: Agent): String = when {
     agent.unmatched -> "Reported ticket not in visible snapshot"
     agent.ticketReport == "unavailable" -> "Ticket details unavailable"
     agent.ticketReport == "none" -> "No current ticket"
+    agent.ticketReport in setOf("legacy", "stale", "invalid") -> "Current ticket unknown"
     else -> "No ticket reported"
 }
+fun agentAssignmentGuidance(agent: Agent): String? =
+    if (agent.ticketReport in setOf("legacy", "stale", "invalid"))
+        agent.lastReportedTicket?.let { "Last reported: $it · Awaiting current assignment report" }
+            ?: "Awaiting current assignment ticket report"
+    else null
+
 fun agentReviewGuidance(agent: Agent): String? = when {
     agent.attention == "Approval requested" -> "Open this agent in Herdr Mobile to review and approve or deny."
     agent.attention == "Question" -> "Open this agent in Herdr Mobile to answer."
