@@ -53,7 +53,7 @@ fun dashboardSnapshot(snapshot: Snapshot?, verified: Boolean): Snapshot? {
     fun cached(state: String) = if (state == "Current") "Cached" else state
     return snapshot.copy(linear = cached(snapshot.linear), github = cached(snapshot.github),
         core = cached(snapshot.core), approvalsEnabled = false, approvals = emptyList(),
-        terminalViewEnabled = false, agents = snapshot.agents.map { it.copy(terminalRef = null, attentionRefs = emptyList()) },
+        terminalViewEnabled = false, agents = snapshot.agents.map { it.copy(terminalRef = null, attentionRefs = emptyList(), structuredReports = emptyList(), decision = it.decision && !it.structuredDecisionOnly) },
         prs = snapshot.prs.map { it.copy(attentionRefs = emptyList()) })
 }
 fun attentionCount(data: Snapshot): Int = attentionEntries(data).size

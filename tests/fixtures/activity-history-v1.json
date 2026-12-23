@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "enabled": true,
+  "scope": {
+    "version": 1,
+    "linear": {"team":"DEV","projects":["Atlas"]},
+    "github":{"repository":"example/atlas","project":"Atlas"}
+  },
+  "days": 7,
+  "events": [
+    {"source":"Core","key":null,"label":"Example QA","project":"Atlas","ticket":"DEV-1","field":"Status","before":"working","after":"done","observedAt":"2026-12-19T11:59:00.000Z"},
+    {"source":"Linear","key":"DEV-1","label":"DEV-1","project":"Atlas","ticket":"DEV-1","field":"Status","before":"Queue","after":"In Progress","observedAt":"2026-12-19T11:58:00.000Z"},
+    {"source":"GitHub","key":"42","label":"PR #42","project":"Atlas","ticket":"DEV-1","field":"CI","before":"PENDING","after":"SUCCESS","observedAt":"2026-12-19T11:57:00.000Z"}
+  ]
+}

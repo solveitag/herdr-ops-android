@@ -479,6 +479,12 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
                         }, fontWeight = FontWeight.SemiBold,
                             color = if (failure != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                         failure?.let { Text(it.guidance, style = MaterialTheme.typography.bodySmall) }
+                        desktopListenerCheck(failure, port)?.let { command ->
+                            Text("Desktop check (SSH / WSL)", fontWeight = FontWeight.SemiBold)
+                            Text(command, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                            Text("No LISTEN row means no listener was observed on the configured desktop destination port. Verify the actual destination in Termius if it differs from the phone port. A listener alone does not prove bridge identity; an authenticated snapshot is the connection check.",
+                                style = MaterialTheme.typography.bodySmall)
+                        }
                         if (connectedIntent && failure != null) Text("Automatic retry while the app is open. Retry now to refresh immediately.",
                             style = MaterialTheme.typography.bodySmall)
                         Text("Last successful bridge response: " + healthTime(history.bridgeAt), style = MaterialTheme.typography.bodySmall)
@@ -1206,6 +1212,8 @@ private fun LazyListScope.approvalItems(data: Snapshot, search: String, review: 
         StatusTag(if (live) humanState(agent.state) else "Last seen: ${humanState(agent.state)}",
             if (live) agent.state else "Cached")
     }
+    val structured = agent.structuredReports.takeIf { live && data.linear == "Current" } ?: emptyList()
+    var expanded by remember(agent.id, agent.ticket, structured) { mutableStateOf(false) }
     val meta = agent.app + " · " + (issue?.id ?: agentTicketSummary(agent))
     val actions: @Composable () -> Unit = {
         if (issue?.url != null) ActivityAction("Ticket") { open(issue.url) }
@@ -1213,7 +1221,7 @@ private fun LazyListScope.approvalItems(data: Snapshot, search: String, review: 
         if (canOpenHerdr) ActivityAction("Open Herdr") { openHerdr() }
         details?.let { callback -> ActivityAction("Details") { callback() } }
     }
-    if (issue == null && guidance == null && assignmentGuidance == null && agent.attention == null && !agent.decision) {
+    if (issue == null && guidance == null && assignmentGuidance == null && agent.attention == null && !agent.decision && structured.isEmpty()) {
         // Idle/finished agents can fit their context and terminal action on a single compact row.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Text(meta, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1230,6 +1238,24 @@ private fun LazyListScope.approvalItems(data: Snapshot, search: String, review: 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (agent.attention != null && agent.attention != "Needs you") StatusTag(agent.attention, agent.state)
                 if (agent.decision) StatusTag("Decision needed", "In Review")
+            }
+        }
+        if (structured.isNotEmpty()) {
+            val types = structured.joinToString(" / ") { when (it.kind) {
+                "decision" -> "Decision"; "progress" -> "Progress"; else -> "Handoff"
+            } }
+            ActivityAction(if (expanded) "Hide agent reports" else "Agent reports: $types") { expanded = !expanded }
+            if (expanded) {
+                Text("Agent-reported, read-only. Review decisions in the agent terminal.",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                structured.forEach { r ->
+                    Text(when (r.kind) { "decision" -> "Decision request"; "progress" -> "Progress report"; else -> "Handoff" },
+                        fontWeight = FontWeight.SemiBold)
+                    r.fields.forEach { (label, value) ->
+                        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(value, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
         }
         guidance?.let { Text(if (data.demo) "Demo request. No action available." else it,
@@ -1280,6 +1306,13 @@ private fun LazyListScope.activityContent(data: Snapshot, timeline: ActivityTime
             }
             if (verified && !data.demo && (data.core != "Current" || data.linear != "Current" || data.github !in setOf("Current", "Not configured")))
                 Text("Some provider context unavailable", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!data.demo) Text(when {
+                !verified -> "Saved desktop history is hidden until the connection is verified."
+                data.savedHistory == null -> "Update the bridge to view saved desktop activity."
+                data.savedHistory.status == "Saved" -> "Desktop history: ${data.savedHistory.days} days, read-only"
+                data.savedHistory.status == "Off" -> "Desktop history is off. Enable retention in Desktop Activity."
+                else -> "Saved desktop history unavailable. Check desktop retention and scope."
+            }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Observed times; gaps may be missed.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         ProjectFilter(data.projects, project, selectProject)
@@ -1294,9 +1327,10 @@ private fun LazyListScope.activityContent(data: Snapshot, timeline: ActivityTime
             }
         }
     }
-    val events = displayedActivity(timeline, data).filter { (source == null || it.source == source) &&
+    val sessionEvents = displayedActivity(timeline, data)
+    val events = sessionEvents.filter { (source == null || it.source == source) &&
         (project == "All" || it.project == project) && matches(search, it.label, it.ticket, it.project, it.field, it.after, activityContext(it, data, verified).issue?.title) }
-    if (events.isEmpty()) item { Empty("No observed changes in this view yet.") }
+    if (events.isEmpty()) item { Empty("No session observations in this view yet.") }
     items(events) { event ->
         val linked = activityContext(event, data, verified)
         val destination = activityDestination(event, data, verified)
@@ -1353,6 +1387,32 @@ private fun LazyListScope.activityContent(data: Snapshot, timeline: ActivityTime
                             terminal?.let { agent -> ActivityAction("Terminal") { preview(agent) } }
                         }
                     }
+                }
+            }
+        }
+    }
+    // Saved observations are never live action targets. They carry no Core terminal
+    // identity and do not participate in attention, metrics, or session baselines.
+    if (verified && !data.demo && data.savedHistory?.status == "Saved") {
+        val saved = savedActivity(data.savedHistory, sessionEvents).filter { event ->
+            (source == null || event.source == source) && (project == "All" || event.project == project) &&
+                matches(search, event.label, event.ticket, event.project, event.field, event.before, event.after)
+        }
+        item {
+            SectionTitle("Saved on desktop (${saved.size})")
+            Text("Read-only observations. Agent events can overlap with this session; task outcomes are not verified.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (saved.isEmpty()) item { Empty("No saved observations match this view.") }
+        items(saved) { event ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(event.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    val context = listOfNotNull(event.source.label, event.project, event.ticket?.takeIf { it != event.label }).joinToString(" · ")
+                    Text(context, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${event.field}: ${event.before} → ${event.after}", style = MaterialTheme.typography.bodyMedium)
+                    Text("Saved · ${activityTime(event.observedAt)}", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

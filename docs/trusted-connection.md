@@ -23,7 +23,7 @@ In a separate terminal in that checkout, use `python3 bridge/pairing.py enroll -
 
 ## 2. Run the bridge
 
-**For public desktop v0.3.6:** use the standalone supervised bridge below alongside the desktop's existing provider workers. The Android app's combined-console setup and stop examples require a newer desktop checkout containing `scripts/services.py`. Do not run both methods. Before PC shutdown, finish agent work and handle pending approvals on the desktop; stop only the service processes you intentionally started.
+Use the standalone supervised bridge below alongside the desktop's existing provider workers, or the reviewed [desktop v0.4.2 service console](https://github.com/solveitag/herdr-ops-desktop/blob/main/docs/SERVICES.md), optionally started in a dedicated tmux session in Linux/WSL. Do not run both methods. Before PC shutdown, finish agent work and handle pending approvals on the desktop; stop only the service processes you intentionally started.
 
 On Windows with WSL, use the same checkout and your actual Windows Herdr home:
 
@@ -78,6 +78,30 @@ python3 bridge/pairing.py revoke
 ```
 
 Forget on the phone only clears local trust. Revocation invalidates all active sessions. Android process restart normally preserves trusted pairing, but uninstalling, clearing data, different signing identity or resetting the Keystore requires enrollment again.
+
+## Remote connection diagnostics
+
+Connection status distinguishes a phone loopback refusal, interrupted
+transport, timeout, unsupported response, authenticated snapshot failure and
+trust rejection. A socket error cannot identify an SSH tunnel or desktop
+listener with certainty. If Termius reports connected, use the read-only
+listener check shown in the app from an SSH/WSL terminal; substitute the real
+destination port if it differs from the phone's local port. For the default
+same-port forward:
+
+```bash
+ss -ltn 'sport = :18765'
+```
+
+No LISTEN row means no listener was observed on that port. A listener alone
+does not prove bridge identity; the authenticated snapshot is the actual
+connection test. Keep trusted pairing for transport failures. The app
+continues bounded automatic read retries while foregrounded. The existing
+standalone supervised bridge or newer desktop owner-started tmux console can
+recover service failures without starting or stopping coding agents; use
+only one host startup method. A machine reboot still requires the owner to
+restore the reviewed services and tunnel. No new background service,
+credential storage or automatic approval retry is introduced.
 
 ## Optional command approvals
 

@@ -92,4 +92,19 @@ class ModelTest {
         j.put("core", "Cached")
         assertTrue(parseSnapshot(j.toString()).agents.single().attentionRefs.isEmpty())
     }
+
+    @Test fun structuredReportsRequireCurrentScopeAndValidatePayloads() {
+        val j = org.json.JSONObject("""{"version":1,"demo":false,"collectedAt":"2026-01-01T00:00:00Z","projects":["Atlas"],"linear":"Current","github":"Not configured","core":"Current","issues":[{"id":"ENG-1","title":"Example","project":"Atlas","status":"Todo","lane":"Queue","priority":2}],"agents":[{"id":"t1","name":"Example","app":"codex","state":"working","ticket":"ENG-1","unmatched":false,"decision":true,"structuredDecision":true,"ticketReport":"current","structuredReports":{"decision":{"question":"Choose approach?","options":["Queue","Inline"],"recommendation":1,"reason":"Timeout risk"},"progress":{"state":"ready-for-review","summary":"Example","tests":"passed","next":"Review"},"handoff":{"recipient":"Review","summary":"Example","verification":"Tests passed","next":"Review"}}}],"prs":[]}""")
+        val parsed = parseSnapshot(j.toString())
+        assertEquals(listOf("decision","progress","handoff"), parsed.agents.single().structuredReports.map { it.kind })
+        assertTrue(parsed.agents.single().decision)
+        assertTrue(dashboardSnapshot(parsed,false)!!.agents.single().structuredReports.isEmpty())
+        assertFalse(dashboardSnapshot(parsed,false)!!.agents.single().decision)
+        j.put("linear","Cached")
+        assertTrue(parseSnapshot(j.toString()).agents.single().structuredReports.isEmpty())
+        j.put("linear","Current")
+        j.getJSONArray("agents").getJSONObject(0).getJSONObject("structuredReports").getJSONObject("decision").put("recommendation",99)
+        assertEquals(listOf("progress","handoff"), parseSnapshot(j.toString()).agents.single().structuredReports.map { it.kind })
+        assertFalse(parseSnapshot(j.toString()).agents.single().decision)
+    }
 }

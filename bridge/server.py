@@ -20,6 +20,8 @@ from approvals import Approvals, HookServer, SOCKET
 from alert_feed import alert_feed, with_attention_refs
 from core_activity import CoreActivity
 from assignment import assignment_evidence, ASSIGNMENT, CONTEXT
+from structured_reports import LABELS as STRUCTURED_LABELS, project as project_structured
+from saved_history import projection as saved_history_projection
 from pairing import Pairing, TrustStore, Rejected, STATE
 
 MAX_BYTES = 4 * 1024 * 1024
@@ -224,7 +226,7 @@ def enrich_core(raw, detail_reader):
             # use a changed lifecycle or turn to claim a native permission.
             if state != t["status"] and not (state in {"idle", "done"} and t["status"] in {"idle", "done"}):
                 return
-            t["labels"] = {k: detail["labels"][k] for k in ("engineering-ops.ticket", "engineering-ops.decision", ASSIGNMENT, CONTEXT)
+            t["labels"] = {k: detail["labels"][k] for k in ("engineering-ops.ticket", "engineering-ops.decision", ASSIGNMENT, CONTEXT, *STRUCTURED_LABELS)
                            if k in detail["labels"]}
             t["report"] = {k: report[k] for k in ("app", "state", "kind") if k in report}
             t["_detailsUnavailable"] = False
@@ -290,7 +292,7 @@ def terminal_screen(key, ref, roster_reader, screen_reader):
             "complete": data["complete"] and not truncated, "truncated": truncated}
 
 
-def agents(raw, allowed_tickets, terminal_key=None):
+def agents(raw, allowed_tickets, terminal_key=None, *, structured_allowed=False):
     terminals = raw.get("terminals") if isinstance(raw, dict) else raw
     if not isinstance(terminals, list) or len(terminals) > 1000:
         raise ValueError("Unexpected Core response")
@@ -330,6 +332,13 @@ def agents(raw, allowed_tickets, terminal_key=None):
         output.append({"id": address, "name": label(name, 160), "app": label(app, 100), "state": state,
                        "ticket": ticket, "unmatched": evidence == "current" and isinstance(reported, str) and bool(KEY.fullmatch(reported)) and not ticket,
                        "attention": attention, "decision": bool(pending), "ticketReport": ticket_report})
+        if structured_allowed and ticket and not t.get("_detailsUnavailable"):
+            reports = project_structured(labels, app, allowed_tickets)
+            if reports:
+                output[-1]["structuredReports"] = reports
+                if "decision" in reports:
+                    output[-1]["decision"] = True
+                    output[-1]["structuredDecision"] = not bool(pending)
         if last_ticket is not None:
             output[-1]["lastReportedTicket"] = last_ticket
         subject = terminal_subject(t)
@@ -372,6 +381,7 @@ def collect(directory, core_reader, clock=None, terminal_key=None, activity_key=
     if cfg:
         if activity_key is not None:
             result["activityScope"] = activity_scope(cfg, activity_key)
+            result["savedHistory"] = saved_history_projection(directory, cfg, clock)
         result["projects"] = cfg["linear"]["projects"]
         result["reportingVersion"] = 1
         result["githubProject"] = cfg["github"]["project"] if cfg["github"] else None
@@ -381,7 +391,7 @@ def collect(directory, core_reader, clock=None, terminal_key=None, activity_key=
             except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
                 pass
     try:
-        result["agents"] = agents(core_reader(), {i["id"] for i in result["issues"]}, terminal_key)
+        result["agents"] = agents(core_reader(), {i["id"] for i in result["issues"]}, terminal_key, structured_allowed=result["linear"] == "Current")
         result["core"] = "Current"
     except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         pass
