@@ -1,6 +1,6 @@
 # Engineering Ops for Herdr, Android
 
-**v0.1.16 (build 32), public beta** | Source-available | Android companion to [Engineering Ops for Herdr](https://github.com/solveitag/herdr-ops-desktop)
+**v0.1.19 (build 35), public beta source** | Source-available | Android companion to [Engineering Ops for Herdr](https://github.com/solveitag/herdr-ops-desktop)
 
 Monitor engineering work on your phone while your coding agents run on your own desktop. The app connects through a local Python bridge and an authenticated SSH tunnel. It is an independent companion, not an official Herdr app, a replacement for the Herdr terminal, or a hosted service.
 
@@ -10,7 +10,7 @@ Monitor engineering work on your phone while your coding agents run on your own 
   <img src="docs/screenshots/attention.png" alt="Fictional Attention Center" width="215">
 </p>
 
-*Fictional screenshot-style illustrations: the Agents view shows v0.1.16 current assignment reporting, while Board and Attention show earlier designs. These are not native captures of build 32.*
+*Fictional screenshot-style illustrations: the Agents view shows v0.1.16 current assignment reporting, while Board and Attention show earlier designs. They illustrate an earlier version and are not native captures of build 35.*
 
 ## Features
 
@@ -18,7 +18,9 @@ Monitor engineering work on your phone while your coding agents run on your own 
 - Today and Last 7 days delivery totals, current ticket flow, and current-state attention metrics.
 - Revocable trusted-phone pairing and automatic session renewal after reconnecting the SSH tunnel.
 - Optional generic Android background notifications, read-only current agent terminal preview and request-bound command approval.
-- Optional observed activity feed while the bridge is running. Mobile activity is session-only; it is not a complete or persistent audit log.
+- Optional observed activity feed while the bridge is running. With explicit desktop retention enabled, view [saved desktop activity](docs/SAVED_DESKTOP_HISTORY.md) read-only; Android does not write retained history.
+- [Structured decision requests, progress and handoffs](docs/STRUCTURED_REPORTS.md) scoped to current tickets. Reports are agent assertions, not verified task completion or native approvals.
+- [Connection diagnostics](docs/trusted-connection.md#remote-connection-diagnostics) distinguish transport, trust and snapshot failures, with a read-only listener check and fresh dashboard HTTP forwarding channels. Trusted pairing can recover without another enrollment.
 - Light and dark themes, project filtering, search, and offline Help & setup.
 - Current agent ticket and scoped Linear title update from the [optional Codex and Claude Code reporting hooks](docs/CURRENT_TICKET_REPORTING.md). Historical or unconfirmed assignments are explicitly labeled, not treated as current.
 
@@ -26,14 +28,14 @@ The default setup is read-only. Approval and terminal-preview capabilities requi
 
 ## Start here
 
-1. [Download the signed beta APK from Releases](https://github.com/solveitag/herdr-ops-android/releases). Verify its checksum and signing certificate; [installation and upgrades](docs/signing-and-upgrades.md).
+1. [Download the signed beta APK from Releases](https://github.com/solveitag/herdr-ops-android/releases). Choose the matching signed version when it is available; source changes and unsigned CI builds do not themselves publish an APK. Verify its checksum and signing certificate; [installation and upgrades](docs/signing-and-upgrades.md).
 2. Install and open the app on Android 8.0 (API 26) or later. Start with the built-in fictional demo, which works without a desktop connection.
 3. Set up [Engineering Ops on Herdr desktop](https://github.com/solveitag/herdr-ops-desktop) with your own integration scope.
 4. Follow [Connection setup](docs/trusted-connection.md) to run the bridge, establish the SSH forward and pair your phone.
 
-**Desktop compatibility:** Use Desktop v0.3.9 with the v0.1.16 APK and bridge for current assignment reporting. Earlier desktop releases may support the standalone bridge but cannot show the new assignment reporting. The optional combined service console requires a desktop checkout with scripts/services.py. Never run both bridge startup methods. Stop only the existing owned integration services when no approval is pending, point the service setup at the updated bridge checkout, and restart the integration services. Do not stop Herdr or its agents.
+**Desktop compatibility:** Use Desktop v0.4.2 with the v0.1.19 APK and bridge for the current feature set. Earlier versions may support the standalone bridge and assignment reporting; new report or saved-history fields can be unavailable. The optional combined service console requires a desktop checkout with scripts/services.py. Never run both bridge startup methods. Stop only the existing owned integration services when no approval is pending, point the service setup at the updated bridge checkout, and restart the integration services. Do not stop Herdr or its agents.
 
-Prefer the tested Windows/WSL and Android setup. Other host environments depend on local Herdr Core compatibility and have not received the same native testing. The public desktop release may be older than the mobile reporting contract; missing dates or provider metadata remain unavailable rather than becoming zero. Do not treat activity observations as verified task outcomes.
+Prefer the tested Windows/WSL and Android setup. Other host environments depend on local Herdr Core compatibility and have not received the same native testing. The build 35 development pilot passed signed APK installation, trusted connection, SSH tunnel reconnect and automatic recovery following an owned bridge supervisor restart. The full new retained-history and structured-report native workflows remain separate validation items. Missing dates or provider metadata remain unavailable rather than becoming zero. Do not treat activity observations as verified task outcomes.
 
 ## Build from source
 
@@ -54,6 +56,8 @@ The build produces an unsigned APK for development. Do not install it as an upda
 - [Optional current assignment reporting](docs/CURRENT_TICKET_REPORTING.md)
 - [Daily digest and Project dashboard](docs/reporting.md)
 - [Recent activity](docs/activity-contract.md)
+- [Saved desktop activity](docs/SAVED_DESKTOP_HISTORY.md)
+- [Structured agent reports](docs/STRUCTURED_REPORTS.md)
 - [Attention Center](docs/attention-contract.md)
 - [Illustrated walkthrough](docs/visual-guide.md)
 - [Security reporting](SECURITY.md)

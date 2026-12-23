@@ -96,6 +96,17 @@ def hook_output(payload, agent, *, environ=None, target=self_target, run=subproc
                        "ask the controlling user to clarify if necessary. Continue any unambiguous task.")
         else:
             message = context_for(event, agent, context, declared_ticket=ticket)
+            if environ.get("ENG_OPS_STRUCTURED_REPORTING") == "1":
+                helper = str(Path(__file__).resolve().with_name("report_structured.py"))
+                command = shlex.join([sys.executable, helper, "--agent", agent, "--context", context])
+                message += (" Optional structured reporting is enabled. When a current explicit ticket is confirmed, "
+                            "use " + command + " --kind decision, progress, or handoff with a JSON object on stdin. "
+                            "Decision fields: question, options (2-3 strings), recommendation (1-based index), reason. "
+                            "Progress fields: state (working, blocked, ready-for-review, reported-complete), summary, "
+                            "tests (passed, failed, not-run, unknown), next. Handoff fields: recipient, summary, verification, next. "
+                            "Use concise printable ASCII summaries, no secrets or raw output; do not guess or claim verified results. "
+                            "Report significant milestones or a genuine owner decision only; use --clear to withdraw. "
+                            "Respect permissions, continue if denied, never bypass or retry blindly. Do not report for nested agents.")
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}
 
 

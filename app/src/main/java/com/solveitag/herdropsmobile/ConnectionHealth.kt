@@ -12,12 +12,12 @@ import java.util.Locale
 // Fixed, user-facing categories only. Never render raw exceptions, HTTP bodies,
 // local paths, provider errors, the pairing key or configuration.
 enum class ConnectionFailure(val message: String, val guidance: String) {
-    UNREACHABLE("Desktop connection unavailable.",
-        "Check that the Termius local forward is active and the desktop bridge is running. The phone cannot distinguish which endpoint is down."),
-    TIMEOUT("Desktop connection timed out.",
-        "Check the tunnel and bridge terminal. The bridge may be busy. Retry without creating another bridge."),
-    INTERRUPTED("Desktop connection interrupted.",
-        "Check the SSH tunnel and bridge. Engineering Ops will retry while open."),
+    UNREACHABLE("Local forward unavailable.",
+        "The phone could not establish a loopback connection. Check the Termius forward and its local port first; then check the desktop listener if needed. Keep the existing pairing."),
+    TIMEOUT("Desktop response timed out.",
+        "Verify the Termius forward and desktop bridge listener. The bridge may be busy. Retry without creating another bridge or resetting pairing."),
+    INTERRUPTED("Desktop connection closed or interrupted.",
+        "If Termius reports connected, check the desktop bridge listener over SSH. A connected SSH session is not proof that the bridge is running. Keep the existing pairing."),
     SNAPSHOT_UNAVAILABLE("Bridge reached; snapshot unavailable.",
         "Check the existing desktop configuration, cache workers and Herdr Core. A new snapshot is required before reviewing requests."),
     INVALID_RESPONSE("Bridge response not recognized.",
@@ -40,11 +40,26 @@ fun classifySnapshotFailure(e: Exception): ConnectionFailure = when (e) {
     is TrustRejectedException -> ConnectionFailure.TRUST_REJECTED
     is TrustUnavailableException -> ConnectionFailure.TRUST_UNAVAILABLE
     is PairingException -> ConnectionFailure.PAIRING_EXPIRED
+    is PairingIoException -> when (e.kind) {
+        PairingIoKind.REFUSED -> ConnectionFailure.UNREACHABLE
+        PairingIoKind.TIMEOUT -> ConnectionFailure.TIMEOUT
+        PairingIoKind.PROTOCOL -> ConnectionFailure.INVALID_RESPONSE
+        else -> ConnectionFailure.INTERRUPTED
+    }
+    is PairingResponseException -> ConnectionFailure.INVALID_RESPONSE
     is SocketTimeoutException -> ConnectionFailure.TIMEOUT
     is ConnectException, is NoRouteToHostException -> ConnectionFailure.UNREACHABLE
     is IOException -> ConnectionFailure.INTERRUPTED
     else -> ConnectionFailure.INVALID_RESPONSE
 }
+
+// Transport errors alone cannot prove whether Termius, SSH or the host
+// listener failed. The read-only host check uses only the configured port.
+fun desktopListenerCheck(failure: ConnectionFailure?, port: Int): String? =
+    if (port in 1024..65535 && failure != null && failure in setOf(ConnectionFailure.UNREACHABLE,
+            ConnectionFailure.TIMEOUT, ConnectionFailure.INTERRUPTED))
+        "ss -ltn 'sport = :$port'"
+    else null
 
 // A failed fetch never reuses an actionable snapshot. Successful polling
 // returns to the existing cadence; only consecutive failures back off.

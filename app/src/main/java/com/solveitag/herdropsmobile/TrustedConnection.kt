@@ -64,7 +64,7 @@ internal enum class PairingIoKind(val label: String) {
     TIMEOUT("timeout"), REFUSED("connection refused"), CLOSED("connection closed"),
     SOCKET("socket error"), PROTOCOL("HTTP protocol error"), OTHER("I/O error")
 }
-private class PairingIoException(val phase: PairingIoPhase, val kind: PairingIoKind) : IOException()
+internal class PairingIoException(val phase: PairingIoPhase, val kind: PairingIoKind) : IOException()
 
 internal enum class EnrollmentStage(val label: String) {
     CHALLENGE("Enrollment challenge"),

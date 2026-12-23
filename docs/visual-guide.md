@@ -1,6 +1,6 @@
 # Engineering Ops Mobile visual guide
 
-Version 0.1.6 beta. Engineering Ops gives a trusted owner a mobile view of desktop engineering activity and current requests without replacing Herdr.
+The illustrations show the earlier v0.1.6 beta; the current v0.1.19 source has additional reporting and connection features. Engineering Ops gives a trusted owner a mobile view of desktop engineering activity and current requests without replacing Herdr.
 
 The images below are **screenshot-style documentation illustrations**, not native Android captures. All content comes from the checked-in fictional demo (Atlas and Horizon, ENG tickets, PR #42 and example agent output). They show the light appearance and approximate native layout. No actual ticket, agent session, terminal, pairing information or customer data is included. Live status, links and actions will differ. See [architecture](architecture.md) for the connection, trust boundaries and data flow.
 
@@ -47,7 +47,8 @@ Connection settings intentionally has no screenshot in this guide. It remains pr
 
 - Check the installed version and build at the top of Connection settings.
 - Connect through your active loopback Termius forward and freshly started desktop bridge.
-- Tap the connection indicator for integration-specific status and local last-update times.
+- Tap the connection indicator for integration-specific status, local last-update times and connection diagnostics. See [remote connection diagnostics](trusted-connection.md#remote-connection-diagnostics).
+- See [saved desktop activity](SAVED_DESKTOP_HISTORY.md) and [structured agent reports](STRUCTURED_REPORTS.md) for newer read-only features not shown in these illustrations.
 - Opt into background alerts if wanted. Keep the forward active.
 - Live screenshots are disabled by default and can only be enabled for the current app session. Do not enable them just to create repository documentation.
 - Use Disconnect / demo to return to built-in fictional data when no live monitoring is needed.

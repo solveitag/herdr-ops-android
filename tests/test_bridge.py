@@ -375,3 +375,27 @@ class HttpTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class StructuredBridgeTests(unittest.TestCase):
+    def test_structured_report_is_projected_without_context_or_raw_labels(self):
+        import time
+        from structured_reports import encode
+        core=copy.deepcopy(CORE)
+        labels=core["terminals"][0]["labels"]
+        marker="v2:codex:"+"a"*16+":"+"b"*32+":"+str(int(time.time())+3600)
+        assignment=marker+":ENG-101"
+        labels["engineering-ops.assignment-context"]=marker
+        labels["engineering-ops.assignment"]=assignment
+        p={"question":"Choose export method?","options":["Queue","Inline"],"recommendation":1,"reason":"Timeout"}
+        labels["engineering-ops.report.decision"]=encode("decision",assignment,p)
+        labels.pop("engineering-ops.decision")
+        row=server.agents(core,{"ENG-101"},structured_allowed=True)[0]
+        self.assertEqual(row["structuredReports"],{"decision":p})
+        self.assertTrue(row["decision"])
+        self.assertTrue(row["structuredDecision"])
+        self.assertNotIn(marker,json.dumps(row))
+        self.assertNotIn("private command",json.dumps(row))
+        self.assertNotIn("structuredReports",server.agents(core,{"ENG-999"},structured_allowed=True)[0])
+        self.assertNotIn("structuredReports",server.agents(core,{"ENG-101"})[0])
+        labels["engineering-ops.assignment"]=marker+":ENG-999"
+        self.assertNotIn("structuredReports",server.agents(core,{"ENG-101","ENG-999"},structured_allowed=True)[0])

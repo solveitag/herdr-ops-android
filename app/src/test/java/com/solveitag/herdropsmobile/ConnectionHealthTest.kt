@@ -32,6 +32,27 @@ class ConnectionHealthTest {
         assertTrue(ConnectionFailure.entries.none { secret in it.message || secret in it.guidance })
     }
 
+    @Test fun trustedTransportErrorsKeepTheirFixedCategory() {
+        for (phase in PairingIoPhase.entries) {
+            assertEquals(ConnectionFailure.UNREACHABLE, classifySnapshotFailure(PairingIoException(phase, PairingIoKind.REFUSED)))
+            assertEquals(ConnectionFailure.TIMEOUT, classifySnapshotFailure(PairingIoException(phase, PairingIoKind.TIMEOUT)))
+            assertEquals(ConnectionFailure.INTERRUPTED, classifySnapshotFailure(PairingIoException(phase, PairingIoKind.CLOSED)))
+            assertEquals(ConnectionFailure.INTERRUPTED, classifySnapshotFailure(PairingIoException(phase, PairingIoKind.SOCKET)))
+            assertEquals(ConnectionFailure.INVALID_RESPONSE, classifySnapshotFailure(PairingIoException(phase, PairingIoKind.PROTOCOL)))
+        }
+        assertEquals(ConnectionFailure.TRUST_REJECTED, classifySnapshotFailure(TrustRejectedException()))
+        assertEquals(ConnectionFailure.INVALID_RESPONSE, classifySnapshotFailure(PairingResponseException()))
+    }
+
+    @Test fun listenerCheckIsReadOnlyAndOnlyForTransportFailures() {
+        assertEquals("ss -ltn 'sport = :18765'", desktopListenerCheck(ConnectionFailure.INTERRUPTED, 18765))
+        assertEquals("ss -ltn 'sport = :23456'", desktopListenerCheck(ConnectionFailure.UNREACHABLE, 23456))
+        assertNull(desktopListenerCheck(ConnectionFailure.TIMEOUT, 0))
+        assertNull(desktopListenerCheck(ConnectionFailure.TRUST_REJECTED, 18765))
+        assertNull(desktopListenerCheck(ConnectionFailure.SNAPSHOT_UNAVAILABLE, 18765))
+        assertNull(desktopListenerCheck(null, 18765))
+    }
+
     @Test fun sourceTimesReflectValidatedCacheAndCurrentRosterNotPhoneRefresh() {
         val history = SessionHealth().observe(live, next)
         assertEquals(first, history.linearAt)

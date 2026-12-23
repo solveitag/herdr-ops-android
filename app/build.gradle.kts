@@ -10,8 +10,8 @@ android {
         applicationId = "com.solveitag.herdropsmobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 32
-        versionName = "0.1.16"
+        versionCode = 35
+        versionName = "0.1.19"
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {

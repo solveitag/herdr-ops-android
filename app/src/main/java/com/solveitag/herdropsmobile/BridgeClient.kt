@@ -40,6 +40,8 @@ private suspend fun fetchJson(port: Int, key: String, path: String, maxBytes: In
         conn.connectTimeout = 4000
         conn.readTimeout = if (path.startsWith("/v1/terminal/")) 20000 else 12000
         conn.setRequestProperty("Accept", "application/json")
+        // A read on a fresh forwarding channel avoids stale pooled tunnel sockets.
+        conn.setRequestProperty("Connection", "close")
         conn.setRequestProperty("Authorization", "Bearer $key")
         if (conn.responseCode == 401) throw PairingException()
         if (path == "/v1/alerts" && conn.responseCode == 404) throw AlertsUnavailableException()

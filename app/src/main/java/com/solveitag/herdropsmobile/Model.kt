@@ -9,7 +9,51 @@ data class Issue(val id: String, val title: String, val project: String, val sta
 data class Agent(val id: String, val name: String, val app: String, val state: String,
                  val ticket: String?, val unmatched: Boolean, val attention: String?, val decision: Boolean,
                  val ticketReport: String = "not-reported", val terminalRef: String? = null,
-                 val attentionRefs: List<String> = emptyList(), val lastReportedTicket: String? = null)
+                 val attentionRefs: List<String> = emptyList(), val lastReportedTicket: String? = null,
+                 val structuredReports: List<StructuredReport> = emptyList(), val structuredDecisionOnly: Boolean = false)
+
+data class StructuredReport(val kind: String, val fields: List<Pair<String, String>>)
+
+private fun parseStructuredReports(obj: JSONObject?): List<StructuredReport> {
+    if (obj == null) return emptyList()
+    fun JSONObject.exact(vararg names: String) = keys().asSequence().toSet() == names.toSet()
+    fun plain(value: Any?, limit: Int = 160): String? = (value as? String)?.takeIf {
+        it.length in 1..limit && it == it.trim() && it.all { c -> c.code in 32..126 && c != '<' && c != '>' }
+    }
+    return listOf("decision", "progress", "handoff").mapNotNull { kind ->
+        val p = obj.optJSONObject(kind) ?: return@mapNotNull null
+        fun field(key: String, n: Int = 160) = plain(p.opt(key), n)
+        val fields = when (kind) {
+            "decision" -> {
+                if (!p.exact("question", "options", "recommendation", "reason")) return@mapNotNull null
+                val options = p.optJSONArray("options") ?: return@mapNotNull null
+                if (options.length() !in 2..3) return@mapNotNull null
+                val values = (0 until options.length()).map { plain(options.opt(it), 100) ?: return@mapNotNull null }
+                val rec = p.opt("recommendation") as? Int ?: return@mapNotNull null
+                if (values.distinct().size != values.size || rec !in 1..values.size) return@mapNotNull null
+                listOf("Question" to (field("question") ?: return@mapNotNull null)) +
+                    values.mapIndexed { i, value -> (if (i+1 == rec) "Recommended option" else "Alternative") to value } +
+                    listOf("Reason" to (field("reason") ?: return@mapNotNull null))
+            }
+            "progress" -> {
+                if (!p.exact("state", "summary", "tests", "next")) return@mapNotNull null
+                val state = field("state")?.takeIf { it in setOf("working", "blocked", "ready-for-review", "reported-complete") } ?: return@mapNotNull null
+                val tests = field("tests")?.takeIf { it in setOf("passed", "failed", "not-run", "unknown") } ?: return@mapNotNull null
+                listOf("Reported status" to state.replace('-', ' '), "Progress" to (field("summary") ?: return@mapNotNull null),
+                    "Tests (agent reported)" to tests.replace('-', ' '), "Next" to (field("next") ?: return@mapNotNull null))
+            }
+            else -> {
+                if (!p.exact("recipient", "summary", "verification", "next")) return@mapNotNull null
+                listOf("Intended recipient" to (field("recipient", 80) ?: return@mapNotNull null),
+                    "Handoff" to (field("summary") ?: return@mapNotNull null),
+                    "Verification (agent reported)" to (field("verification") ?: return@mapNotNull null),
+                    "Next" to (field("next") ?: return@mapNotNull null))
+            }
+        }
+        StructuredReport(kind, fields)
+    }
+}
+
 data class Pull(val number: Int, val title: String, val project: String, val ticket: String?,
                 val state: String, val draft: Boolean, val checks: String, val review: String,
                 val mergeable: String, val url: String?, val attentionRefs: List<String> = emptyList(), val closedAt: String? = null)
@@ -23,7 +67,8 @@ data class Snapshot(
     val approvalsEnabled: Boolean = false, val approvals: List<Approval> = emptyList(),
     val terminalViewEnabled: Boolean = false, val activityScope: String? = null,
     val coreActivity: CoreActivityFeed? = null,
-    val reportingVersion: Int = 0, val githubProject: String? = null
+    val reportingVersion: Int = 0, val githubProject: String? = null,
+    val savedHistory: SavedHistory? = null
 )
 
 private fun JSONObject.optional(key: String): String? =
@@ -87,11 +132,15 @@ fun parseSnapshot(raw: String): Snapshot {
         val currentTicket = rawTicket?.takeIf { demo || report == "current" }
         val historical = it.optional("lastReportedTicket")?.takeIf { id -> issues.any { issue -> issue.id == id } }
             ?: rawTicket?.takeIf { report == "legacy" || report == "stale" }
+        val structured = if (!demo && currentTicket != null && report == "current" &&
+            j.getString("core") == "Current" && j.getString("linear") == "Current" &&
+            it.getString("app") in setOf("codex", "claude-code"))
+            parseStructuredReports(it.optJSONObject("structuredReports")) else emptyList()
         Agent(it.getString("id"), it.getString("name"), it.getString("app"), it.getString("state"),
-            currentTicket, it.getBoolean("unmatched") && (demo || report == "current"), it.optional("attention"), it.getBoolean("decision"),
+            currentTicket, it.getBoolean("unmatched") && (demo || report == "current"), it.optional("attention"), (it.getBoolean("decision") && !it.optBoolean("structuredDecision")) || structured.any { r -> r.kind == "decision" },
             report,
             if (terminalViewEnabled) it.optional("terminalRef")?.takeIf(::validTerminalRef) else null,
-            if (!demo && j.getString("core") == "Current") it.attentionRefs() else emptyList(), historical)
+            if (!demo && j.getString("core") == "Current") it.attentionRefs() else emptyList(), historical, structured, it.optBoolean("structuredDecision"))
     }
     val prs = j.rows("prs", 1000).map {
         val number = it.getInt("number")
@@ -128,7 +177,9 @@ fun parseSnapshot(raw: String): Snapshot {
             parseCoreActivity(j.optJSONObject("coreActivity"), if (j.getString("linear") == "Current") issues else emptyList()) else null,
         if (j.optInt("reportingVersion") == 1 && j.has("githubProject") &&
             (j.isNull("githubProject") && prs.isEmpty() || j.optString("githubProject") in projects && prs.all { it.project == j.optString("githubProject") })) 1 else 0,
-        (j.opt("githubProject") as? String)?.takeIf { it in projects })
+        (j.opt("githubProject") as? String)?.takeIf { it in projects },
+        if (!demo && j.optional("activityScope")?.let { Regex("[0-9a-f]{64}").matches(it) } == true)
+            parseSavedHistory(j.optJSONObject("savedHistory"), projects, (j.opt("githubProject") as? String)?.takeIf { it in projects }) else null)
 }
 
 fun matches(query: String, vararg fields: String?): Boolean =

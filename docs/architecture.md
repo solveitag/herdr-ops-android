@@ -17,7 +17,7 @@ Foreground snapshots refresh approximately every ten seconds while connected. Te
 
 Live screenshot protection is on by default. Only the user-requested foreground screenshot setting allows ordinary live captures for a session; connection and approval review remain protected. Do not share actual prompt, ticket, terminal or credential content.
 
-Activity uses bounded reduced observations, not a complete audit trail. Bridge Core events are optional and session-only. Closing the desktop or stopping the bridge can cause observation gaps. Persistent shared desktop-to-mobile history is not part of this release.
+Activity uses bounded reduced observations, not a complete audit trail. Bridge Core events are optional and session-only. Closing the desktop or stopping the bridge can cause observation gaps. When the owner opts into desktop retention, the bridge projects bounded, validated [saved desktop history](SAVED_DESKTOP_HISTORY.md) only for the active scope through authenticated snapshots. Neither the bridge nor Android writes that history. Current scoped [structured reports](STRUCTURED_REPORTS.md) are reduced agent assertions; they are not persisted as activity or used to authorize actions.
 
 See [attention rules](attention-contract.md), [recent activity](activity-contract.md), and [reporting rules](reporting.md).
 
