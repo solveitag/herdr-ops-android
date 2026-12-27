@@ -1,6 +1,6 @@
 # Engineering Ops for Herdr, Android
 
-**v0.1.25 (build 42), public beta candidate** | Source-available | Android companion to [Engineering Ops for Herdr](https://github.com/solveitag/herdr-ops-desktop)
+**[v0.1.25 (build 42), public beta](https://github.com/solveitag/herdr-ops-android/releases/tag/v0.1.25)** | Source-available | Android companion to [Engineering Ops for Herdr](https://github.com/solveitag/herdr-ops-desktop)
 
 Monitor engineering work on your phone while your coding agents run on your own desktop. The app connects through a local Python bridge and an authenticated SSH tunnel. It is an independent companion, not an official Herdr app, a replacement for the Herdr terminal, or a hosted service.
 
@@ -29,14 +29,14 @@ The default setup is read-only. Approval and terminal-preview capabilities requi
 
 ## Start here
 
-1. [Download the signed beta APK from Releases](https://github.com/solveitag/herdr-ops-android/releases). Choose the matching signed version when it is available; source changes and unsigned CI builds do not themselves publish an APK. Verify its checksum and signing certificate; [installation and upgrades](docs/signing-and-upgrades.md).
+1. [Download the signed v0.1.25 build 42 APK](https://github.com/solveitag/herdr-ops-android/releases/download/v0.1.25/engineering-ops-mobile-0.1.25-build42.apk) or visit the [release page with verification files](https://github.com/solveitag/herdr-ops-android/releases/tag/v0.1.25). Use matching APK and bridge versions; source changes and unsigned CI builds do not themselves publish a signed APK. Verify its checksum and signing certificate; [installation and upgrades](docs/signing-and-upgrades.md).
 2. Install and open the app on Android 8.0 (API 26) or later. Start with the built-in fictional demo, which works without a desktop connection.
 3. Set up [Engineering Ops on Herdr desktop](https://github.com/solveitag/herdr-ops-desktop) with your own integration scope.
 4. Follow [Connection setup](docs/trusted-connection.md) to run the bridge, establish the SSH forward and pair your phone.
 
 **Desktop compatibility:** Use Desktop v0.4.6 with the v0.1.25 APK (build 42) and bridge for the current feature set. Earlier versions may support the standalone bridge and assignment reporting; new report or saved-history fields can be unavailable. The optional combined service console requires a desktop checkout with scripts/services.py. Use exactly one bridge owner. Desktop can observe an independently managed bridge without starting or stopping it. Stop only the existing owned integration services when no approval is pending, point the service setup at the updated bridge checkout, and restart the integration services. Do not stop Herdr or its agents.
 
-Prefer the tested Windows/WSL and Android setup. Other host environments depend on local Herdr Core compatibility and have not received the same native testing. The development pilot with build 41 passed connection and filter checks and restored the bridge after a host reboot. The exact public build 42 must still pass Android CI, signing verification and native acceptance. General terminal input is not included; terminal preview remains read-only. Missing dates or provider metadata remain unavailable rather than becoming zero. Do not treat activity observations as verified task outcomes.
+Prefer the tested Windows/WSL and Android setup. Other host environments depend on local Herdr Core compatibility and have not received the same native testing. The development pilot with build 41 passed connection and filter checks and restored the bridge after a host reboot. The exact public build 42 passed Android CI and CodeQL; the signed APK was verified, installed and connected. The public bridge code confirmed current Core and provider data without replacing the running bridge. General terminal input is not included; terminal preview remains read-only. Missing dates or provider metadata remain unavailable rather than becoming zero. Do not treat activity observations as verified task outcomes.
 
 ## Build from source
 
