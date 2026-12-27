@@ -169,6 +169,7 @@ class AlertMonitorService : Service() {
         }
         AlertMonitoring.update(next, "Monitoring")
         val tracker = AlertTracker()
+        val preferences = ViewPreferences(this)
         work = scope.launch {
             var lastStatus = "Monitoring"
             var shownIds = emptySet<String>()
@@ -194,13 +195,13 @@ class AlertMonitorService : Service() {
                             return@launch
                         }
                         if (!AlertMonitoring.visible) {
-                            val fresh = tracker.observe(feed)
+                            val fresh = notificationEvents(tracker.observe(feed), preferences.alerts())
                             status(if (feed.currentSources.size == 3) "Monitoring" else "Monitoring · Partial sync")
                             if (fresh.isNotEmpty()) {
                                 shownIds = fresh.map { it.id }.toSet()
                                 AlertMonitoring.rememberNotice(next, shownIds)
                                 publish(ALERT_ID, alert(fresh))
-                            } else if (feed.events.none { it.id in shownIds }) {
+                            } else if (notificationEvents(feed.events, preferences.alerts()).none { it.id in shownIds }) {
                                 manager.cancel(ALERT_ID)
                                 AlertMonitoring.clearNotice(next)
                                 shownIds = emptySet()

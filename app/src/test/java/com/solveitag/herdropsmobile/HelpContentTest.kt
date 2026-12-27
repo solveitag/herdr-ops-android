@@ -32,13 +32,13 @@ class HelpContentTest {
         val update = helpSections.last().parts.joinToString(" ") { it.text }
         assertTrue(update.contains("Do not uninstall or clear app data for a normal update"))
         assertTrue(update.contains("does not revoke host trust"))
-        val reconnect = helpSections[1].parts.joinToString(" ") { it.text }
+        val reconnect = helpSections.single { it.heading == "Reconnect and restart" }.parts.joinToString(" ") { it.text }
         assertTrue(reconnect.contains("without another code"))
     }
 
     @Test fun combinedConsoleIsAnAlternativeAndStopUsesOnlyAppHome() {
         val setup = helpSections.first().parts.joinToString(" ") { it.text }
-        val reconnect = helpSections[1].parts.joinToString(" ") { it.text }
+        val reconnect = helpSections.single { it.heading == "Reconnect and restart" }.parts.joinToString(" ") { it.text }
         val combined = commands.single { it.label == "WSL: combined desktop services and bridge" }.text
         val stop = commands.single { it.label == "WSL: stop combined services" }.text
         assertTrue(setup.contains("Do not run both startup methods"))
@@ -48,5 +48,14 @@ class HelpContentTest {
         assertEquals("python3 scripts/services.py --home /mnt/c/Users/YOUR_WINDOWS_USER/.config/herdr-app stop", stop)
         assertTrue(reconnect.contains("Normal shutdown does not revoke device trust"))
         assertTrue(reconnect.contains("do not force-close it"))
+    }
+    @Test fun independentBridgeAndConnectionEvidenceAreExplained() {
+        val reconnect = helpSections.single { it.heading == "Reconnect and restart" }.parts.joinToString(" ") { it.text }
+        val troubleshoot = helpSections.single { it.heading == "Troubleshoot connection" }.parts.joinToString(" ") { it.text }
+        assertTrue(reconnect.contains("Independent / sign-in bridge"))
+        assertTrue(reconnect.contains("never starts or stops"))
+        assertTrue(troubleshoot.contains("cannot prove which component failed"))
+        assertTrue(troubleshoot.contains("HTTP 503"))
+        assertTrue(troubleshoot.contains("last failed step"))
     }
 }

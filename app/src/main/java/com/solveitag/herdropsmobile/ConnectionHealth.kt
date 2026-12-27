@@ -18,8 +18,8 @@ enum class ConnectionFailure(val message: String, val guidance: String) {
         "Verify the Termius forward and desktop bridge listener. The bridge may be busy. Retry without creating another bridge or resetting pairing."),
     INTERRUPTED("Desktop connection closed or interrupted.",
         "If Termius reports connected, check the desktop bridge listener over SSH. A connected SSH session is not proof that the bridge is running. Keep the existing pairing."),
-    SNAPSHOT_UNAVAILABLE("Bridge reached; snapshot unavailable.",
-        "Check the existing desktop configuration, cache workers and Herdr Core. A new snapshot is required before reviewing requests."),
+    SNAPSHOT_UNAVAILABLE("Snapshot unavailable (HTTP 503).",
+        "The configured port returned HTTP 503. Check the existing desktop configuration, cache workers and Herdr Core. This does not prove bridge identity or authorize requests."),
     INVALID_RESPONSE("Bridge response not recognized.",
         "Check that the selected local port forwards to the supported Engineering Ops bridge. Do not enter a key for an unknown service."),
     TRUST_REJECTED("Trusted device not accepted.",
@@ -30,7 +30,72 @@ enum class ConnectionFailure(val message: String, val guidance: String) {
         "Confirm the owner-started bridge is running, then open Connection settings and enter its current key. Background monitoring must be enabled again.")
 }
 
-class SnapshotConnectionException(val failure: ConnectionFailure) : Exception()
+enum class SnapshotStage(val label: String) {
+    RESPONSE("Waiting for snapshot response"),
+    BODY("Reading snapshot response"),
+    VALIDATION("Validating snapshot")
+}
+
+class SnapshotConnectionException(val failure: ConnectionFailure,
+    val stage: SnapshotStage = SnapshotStage.RESPONSE) : Exception()
+
+// Local, session-only observations. Never include raw HTTP bodies, exception
+// messages, ports other than the configured one, or credentials.
+data class ConnectionAttempt(
+    val at: String? = null,
+    val failure: ConnectionFailure? = null,
+    val stage: String? = null,
+    val retrySeconds: Long? = null
+) {
+    companion object {
+        fun success(now: String) = ConnectionAttempt(at = validInstant(now))
+        fun failed(e: Exception, now: String, consecutive: Int, retry: Boolean): ConnectionAttempt {
+            val stage = when (e) {
+                is SnapshotConnectionException -> e.stage.label
+                is PairingIoException -> "Trusted session: " + e.phase.label
+                is TrustRejectedException, is TrustUnavailableException, is PairingResponseException -> "Trusted session verification"
+                is PairingException -> "Snapshot authorization"
+                else -> "Desktop request"
+            }
+            return ConnectionAttempt(validInstant(now), classifySnapshotFailure(e), stage,
+                if (retry) snapshotRetryDelayMs(consecutive) / 1000 else null)
+        }
+    }
+}
+
+data class ConnectionStep(val name: String, val state: String, val detail: String)
+
+// An HTTP response alone cannot prove bridge authenticity. Never claim
+// knowledge of Termius's state, SSH, or the actual host process from TCP alone.
+fun connectionSteps(failure: ConnectionFailure?, verified: Boolean, trusted: Boolean,
+                    demo: Boolean): List<ConnectionStep> {
+    if (demo) return emptyList()
+    val local = when {
+        verified -> "Responded"
+        failure == ConnectionFailure.UNREACHABLE -> "Connection refused / unavailable"
+        failure == ConnectionFailure.TIMEOUT -> "Timed out"
+        failure == ConnectionFailure.INTERRUPTED -> "Interrupted"
+        failure != null -> "Response or protocol error"
+        else -> "Not verified"
+    }
+    val trust = when {
+        verified -> if (trusted) "Trusted session verified" else "Session accepted"
+        failure == ConnectionFailure.TRUST_REJECTED -> "Rejected"
+        failure == ConnectionFailure.TRUST_UNAVAILABLE -> "Pairing unavailable"
+        failure == ConnectionFailure.PAIRING_EXPIRED -> "Session expired"
+        else -> "Not verified"
+    }
+    return listOf(
+        ConnectionStep("Phone local forward", local,
+            if (verified) "A fresh authenticated snapshot arrived through the configured port." else
+                "Check that the Termius local rule is active. The app cannot inspect SSH or the host listener."),
+        ConnectionStep("Desktop trust", trust,
+            if (verified) "Connection verified for this refresh." else "Keep existing trust unless revocation or expiration is confirmed."),
+        ConnectionStep("Desktop snapshot", if (verified) "Fresh" else if (failure == ConnectionFailure.SNAPSHOT_UNAVAILABLE)
+            "Unavailable (HTTP 503)" else "Not verified",
+            if (verified) "Integration health is listed below." else "Live requests and terminal previews require a fresh authenticated snapshot.")
+    )
+}
 
 fun snapshotHttpFailure(code: Int): ConnectionFailure =
     if (code == 503) ConnectionFailure.SNAPSHOT_UNAVAILABLE else ConnectionFailure.INVALID_RESPONSE

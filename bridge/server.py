@@ -87,6 +87,25 @@ def current(directory, provider, cfg, fetched, clock):
     return "Cached"
 
 
+def board_labels(issue):
+    raw = issue.get("labels")
+    if not isinstance(raw, list):
+        return [], False
+    rows, seen = [], set()
+    complete = issue.get("labelsComplete") is True and len(raw) <= 32
+    for entry in raw[:32]:
+        try:
+            key = entry["id"]
+            name = label(entry["name"], 120)
+            if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", key) or not name.strip() or key in seen:
+                raise ValueError("Invalid label")
+            seen.add(key)
+            rows.append({"id": key, "name": name})
+        except (ValueError, TypeError, KeyError):
+            complete = False
+    return rows, complete
+
+
 def board(directory, cfg, clock):
     data = read_json(directory / "portable-board.json")
     team, projects = cfg["linear"]["team"], cfg["linear"]["projects"]
@@ -120,7 +139,9 @@ def board(directory, cfg, clock):
                 continue
         url = issue.get("url")
         match = LINEAR_URL.fullmatch(url) if isinstance(url, str) and len(url) <= 2048 else None
+        labels, labels_complete = board_labels(issue)
         rows.append({"id": key, "title": label(issue["title"]), "project": issue["project"],
+                     "labels": labels, "labelsComplete": labels_complete,
                      "status": status, "lane": lane, "priority": priority,
                      "completedAt": completed.astimezone(dt.timezone.utc).isoformat().replace("+00:00", "Z") if completed else None,
                      "url": url if match and match.group(1) == key else None})
@@ -226,7 +247,7 @@ def enrich_core(raw, detail_reader):
             # use a changed lifecycle or turn to claim a native permission.
             if state != t["status"] and not (state in {"idle", "done"} and t["status"] in {"idle", "done"}):
                 return
-            t["labels"] = {k: detail["labels"][k] for k in ("engineering-ops.ticket", "engineering-ops.decision", ASSIGNMENT, CONTEXT, *STRUCTURED_LABELS)
+            t["labels"] = {k: detail["labels"][k] for k in ("engineering-ops.ticket", "engineering-ops.decision", ASSIGNMENT, CONTEXT, *STRUCTURED_LABELS, "herdr.space", "herdr.tab", "where")
                            if k in detail["labels"]}
             t["report"] = {k: report[k] for k in ("app", "state", "kind") if k in report}
             t["_detailsUnavailable"] = False
@@ -292,7 +313,30 @@ def terminal_screen(key, ref, roster_reader, screen_reader):
             "complete": data["complete"] and not truncated, "truncated": truncated}
 
 
-def agents(raw, allowed_tickets, terminal_key=None, *, structured_allowed=False):
+def workspace_fields(t, labels, key):
+    # Scope grouping to an exact machine and native workspace ID. Display
+    # only the already-exposed where label; never serialize native IDs/paths.
+    if key is None or t.get("_detailsUnavailable"):
+        return {}
+    address = t.get("address")
+    space, tab = labels.get("herdr.space"), labels.get("herdr.tab")
+    if (not isinstance(address, str) or not CORE_ADDRESS.fullmatch(address)
+            or not isinstance(space, str) or not re.fullmatch(r"sp[0-9a-f]{1,64}", space)
+            or not isinstance(tab, str) or not re.fullmatch(r"tb[0-9a-f]{1,64}", tab)):
+        return {}
+    where = labels.get("where") or t.get("where")
+    if not isinstance(where, str) or " / " not in where:
+        return {}
+    name = where.rsplit(" / ", 1)[0].strip()
+    if not name or len(name) > 120 or any(unicodedata.category(c).startswith("C") for c in name):
+        return {}
+    machine = address.rpartition("/")[0]
+    raw = json.dumps([machine, space], ensure_ascii=True, separators=(",", ":")).encode()
+    return {"workspaceId": hmac.digest(key.encode(), b"agent-workspace:" + raw, "sha256").hex(),
+            "workspaceName": name}
+
+
+def agents(raw, allowed_tickets, terminal_key=None, *, structured_allowed=False, workspace_key=None):
     terminals = raw.get("terminals") if isinstance(raw, dict) else raw
     if not isinstance(terminals, list) or len(terminals) > 1000:
         raise ValueError("Unexpected Core response")
@@ -332,6 +376,7 @@ def agents(raw, allowed_tickets, terminal_key=None, *, structured_allowed=False)
         output.append({"id": address, "name": label(name, 160), "app": label(app, 100), "state": state,
                        "ticket": ticket, "unmatched": evidence == "current" and isinstance(reported, str) and bool(KEY.fullmatch(reported)) and not ticket,
                        "attention": attention, "decision": bool(pending), "ticketReport": ticket_report})
+        output[-1].update(workspace_fields(t, labels, workspace_key))
         if structured_allowed and ticket and not t.get("_detailsUnavailable"):
             reports = project_structured(labels, app, allowed_tickets)
             if reports:
@@ -391,7 +436,7 @@ def collect(directory, core_reader, clock=None, terminal_key=None, activity_key=
             except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
                 pass
     try:
-        result["agents"] = agents(core_reader(), {i["id"] for i in result["issues"]}, terminal_key, structured_allowed=result["linear"] == "Current")
+        result["agents"] = agents(core_reader(), {i["id"] for i in result["issues"]}, terminal_key, structured_allowed=result["linear"] == "Current", workspace_key=activity_key)
         result["core"] = "Current"
     except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
         pass
@@ -504,6 +549,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = alert_feed(data, ids, self.server.token)
             else:
                 data = dict(data, terminalViewEnabled=self.server.terminal_reader is not None,
+
                             approvalsEnabled=self.server.approvals is not None,
                             approvals=self.server.approvals.list() if self.server.approvals else [])
                 data = with_attention_refs(data, self.server.token)

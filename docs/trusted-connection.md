@@ -23,7 +23,7 @@ In a separate terminal in that checkout, use `python3 bridge/pairing.py enroll -
 
 ## 2. Run the bridge
 
-Use the standalone supervised bridge below alongside the desktop's existing provider workers, or the reviewed [desktop v0.4.2 service console](https://github.com/solveitag/herdr-ops-desktop/blob/main/docs/SERVICES.md), optionally started in a dedicated tmux session in Linux/WSL. Do not run both methods. Before PC shutdown, finish agent work and handle pending approvals on the desktop; stop only the service processes you intentionally started.
+Use the standalone supervised bridge below alongside the desktop's existing provider workers, or the reviewed [desktop v0.4.6 service console](https://github.com/solveitag/herdr-ops-desktop/blob/main/docs/SERVICES.md), optionally started in a dedicated tmux session in Linux/WSL. Use only one bridge owner. Desktop can observe the independent supervised bridge without managing it. Before PC shutdown, finish agent work and handle pending approvals on the desktop; stop only the service processes you intentionally started.
 
 On Windows with WSL, use the same checkout and your actual Windows Herdr home:
 
@@ -100,8 +100,7 @@ continues bounded automatic read retries while foregrounded. The existing
 standalone supervised bridge or newer desktop owner-started tmux console can
 recover service failures without starting or stopping coding agents; use
 only one host startup method. A machine reboot still requires the owner to
-restore the reviewed services and tunnel. No new background service,
-credential storage or automatic approval retry is introduced.
+restore the original reviewed Core/SSH startup, provider workers and tunnel. An optional bridge-only sign-in task is described below. No new credential storage or automatic approval retry is introduced.
 
 ## Optional command approvals
 
@@ -132,6 +131,6 @@ The requested hook timeout is subject to CLI limits. The bridge holds a decision
 
 ## Optional alerts and startup
 
-Enable background alerts explicitly in Connection settings and allow notifications. Keep the tunnel active. The monitor uses a generic notification feed only and does not start automatically on reboot. It may stop when Android closes the service or reaches its background limits; reopen the app and re-enable if desired.
+Enable background alerts explicitly in Connection settings and allow notifications. Use optional notification preferences for noncritical categories. Native approval and agent attention signals remain available. Keep the tunnel active. The monitor uses a generic notification feed only and does not start automatically on reboot. It may stop when Android closes the service or reaches its background limits; reopen the app and re-enable if desired.
 
-The included Windows sign-in task script is an advanced optional setup. Validate manual supervised operation first. Use your normal Windows account, do not elevate or disable endpoint protection, and never change firewall settings. It does not start Herdr, SSH, or coding agents or wake the computer. Review `bridge/install-logon-task.ps1` before installing a task. Task behavior varies by host and WSL lifetime; manual supervision is the recommended first setup.
+The included Windows sign-in task script is an advanced optional setup. Validate manual supervised operation first. Use your normal Windows account, do not elevate or disable endpoint protection, and never change firewall settings. It does not start Herdr, SSH, or coding agents or wake the computer. Review `bridge/install-logon-task.ps1` before installing a task. Use its WhatIf mode where supported, or configure the reviewed signed Windows wsl.exe action manually in Task Scheduler under the current interactive limited user. If policy or antivirus blocks the script, do not bypass it. Stop an old bridge owner only when safe, check the exact checkout and single loopback listener, and verify authenticated phone connectivity. Preserve existing trusted-device pairing. Task behavior varies by host and WSL lifetime; manual supervision is the recommended first setup.

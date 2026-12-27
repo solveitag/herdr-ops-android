@@ -63,3 +63,16 @@ fun alertTitle(events: List<AlertEvent>): String {
         else -> "Engineering Ops needs attention"
     }
 }
+
+// Filtering happens after observation, so muted fingerprints remain in the
+// baseline and unmuting does not replay already-observed requests.
+data class NotificationPreferences(val ci: Boolean = true, val pr: Boolean = true, val decisions: Boolean = true)
+fun notificationEvents(events: List<AlertEvent>, prefs: NotificationPreferences): List<AlertEvent> =
+    events.filter { event ->
+        when (event.kind) {
+            "ci_failed" -> prefs.ci
+            "pr_review", "pr_changes", "pr_conflict" -> prefs.pr
+            "agent_decision" -> prefs.decisions
+            else -> true // All native permission, command approval and agent attention signals remain enabled.
+        }
+    }

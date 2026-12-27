@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.1.25 (build 42, beta candidate)
+
+- Workspace dashboard and group/filter agents by workspace.
+- Searchable any/all Linear label selection, PR filters and three saved local filter views.
+- Optional background notification categories and public feedback links.
+- Improved bridge diagnostics and an optional Windows sign-in task for the independently supervised trusted-device bridge. The task does not start SSH, Core, providers or agents.
+- Existing opt-in request-bound approvals and read-only terminal preview remain; general terminal input is not included in the public candidate.
+- The private development build 41 was installed and connected after manual host recovery. Build 42 requires its own signed artifact and native acceptance.
+
 ## 0.1.19 (build 35, beta)
 
 - Distinguish refused, interrupted and timed-out connections, trust rejection and snapshot failures. Show a read-only listener check; use fresh HTTP channels for dashboard reads.

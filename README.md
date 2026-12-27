@@ -1,16 +1,16 @@
 # Engineering Ops for Herdr, Android
 
-**v0.1.19 (build 35), public beta source** | Source-available | Android companion to [Engineering Ops for Herdr](https://github.com/solveitag/herdr-ops-desktop)
+**v0.1.25 (build 42), public beta candidate** | Source-available | Android companion to [Engineering Ops for Herdr](https://github.com/solveitag/herdr-ops-desktop)
 
 Monitor engineering work on your phone while your coding agents run on your own desktop. The app connects through a local Python bridge and an authenticated SSH tunnel. It is an independent companion, not an official Herdr app, a replacement for the Herdr terminal, or a hosted service.
 
 <p>
-  <img src="docs/screenshots/board.png" alt="Fictional Board overview" width="215">
-  <img src="docs/screenshots/agents-v0116.png" alt="Fictional v0.1.16 Agents view showing current ticket assignments" width="215">
+  <img src="docs/screenshots/board-v0125.png" alt="Fictional Board overview" width="215">
+  <img src="docs/screenshots/agents-v0125.png" alt="Fictional workspace-grouped Agents view" width="215">
   <img src="docs/screenshots/attention.png" alt="Fictional Attention Center" width="215">
 </p>
 
-*Fictional screenshot-style illustrations: the Agents view shows v0.1.16 current assignment reporting, while Board and Attention show earlier designs. They illustrate an earlier version and are not native captures of build 35.*
+*Fictional screenshot-style illustrations: Board and Agents show v0.1.25 filters and workspace grouping; Attention shows an earlier design. These are not native captures or acceptance evidence.*
 
 ## Features
 
@@ -21,10 +21,11 @@ Monitor engineering work on your phone while your coding agents run on your own 
 - Optional observed activity feed while the bridge is running. With explicit desktop retention enabled, view [saved desktop activity](docs/SAVED_DESKTOP_HISTORY.md) read-only; Android does not write retained history.
 - [Structured decision requests, progress and handoffs](docs/STRUCTURED_REPORTS.md) scoped to current tickets. Reports are agent assertions, not verified task completion or native approvals.
 - [Connection diagnostics](docs/trusted-connection.md#remote-connection-diagnostics) distinguish transport, trust and snapshot failures, with a read-only listener check and fresh dashboard HTTP forwarding channels. Trusted pairing can recover without another enrollment.
-- Light and dark themes, project filtering, search, and offline Help & setup.
+- Light and dark themes, searchable multi-label filters (any/all), PR filters, workspace dashboard and grouped agent roster.
+- Three locally saved filter views, optional notification categories, public feedback links and offline Help & setup.
 - Current agent ticket and scoped Linear title update from the [optional Codex and Claude Code reporting hooks](docs/CURRENT_TICKET_REPORTING.md). Historical or unconfirmed assignments are explicitly labeled, not treated as current.
 
-The default setup is read-only. Approval and terminal-preview capabilities require separate explicit host opt-ins. The app never writes to Linear or GitHub, sends agent prompts, or deploys software.
+The default setup is read-only. Approval and terminal-preview capabilities require separate explicit host opt-ins. The app never writes to Linear or GitHub, sends terminal keyboard input or agent prompts, or deploys software.
 
 ## Start here
 
@@ -33,9 +34,9 @@ The default setup is read-only. Approval and terminal-preview capabilities requi
 3. Set up [Engineering Ops on Herdr desktop](https://github.com/solveitag/herdr-ops-desktop) with your own integration scope.
 4. Follow [Connection setup](docs/trusted-connection.md) to run the bridge, establish the SSH forward and pair your phone.
 
-**Desktop compatibility:** Use Desktop v0.4.2 with the v0.1.19 APK and bridge for the current feature set. Earlier versions may support the standalone bridge and assignment reporting; new report or saved-history fields can be unavailable. The optional combined service console requires a desktop checkout with scripts/services.py. Never run both bridge startup methods. Stop only the existing owned integration services when no approval is pending, point the service setup at the updated bridge checkout, and restart the integration services. Do not stop Herdr or its agents.
+**Desktop compatibility:** Use Desktop v0.4.6 with the v0.1.25 APK (build 42) and bridge for the current feature set. Earlier versions may support the standalone bridge and assignment reporting; new report or saved-history fields can be unavailable. The optional combined service console requires a desktop checkout with scripts/services.py. Use exactly one bridge owner. Desktop can observe an independently managed bridge without starting or stopping it. Stop only the existing owned integration services when no approval is pending, point the service setup at the updated bridge checkout, and restart the integration services. Do not stop Herdr or its agents.
 
-Prefer the tested Windows/WSL and Android setup. Other host environments depend on local Herdr Core compatibility and have not received the same native testing. The build 35 development pilot passed signed APK installation, trusted connection, SSH tunnel reconnect and automatic recovery following an owned bridge supervisor restart. The full new retained-history and structured-report native workflows remain separate validation items. Missing dates or provider metadata remain unavailable rather than becoming zero. Do not treat activity observations as verified task outcomes.
+Prefer the tested Windows/WSL and Android setup. Other host environments depend on local Herdr Core compatibility and have not received the same native testing. The development pilot with build 41 passed connection and filter checks and restored the bridge after a host reboot. The exact public build 42 must still pass Android CI, signing verification and native acceptance. General terminal input is not included; terminal preview remains read-only. Missing dates or provider metadata remain unavailable rather than becoming zero. Do not treat activity observations as verified task outcomes.
 
 ## Build from source
 

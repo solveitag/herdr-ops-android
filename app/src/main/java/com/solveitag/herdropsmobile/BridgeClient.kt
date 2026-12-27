@@ -18,7 +18,8 @@ suspend fun fetchSnapshot(port: Int, key: String): Snapshot = withContext(Dispat
         parseSnapshot(fetchJson(port, key, "/v1/snapshot", MAX_BYTES))
     } catch (e: CancellationException) { throw e }
     catch (e: PairingException) { throw e }
-    catch (e: Exception) { throw SnapshotConnectionException(classifySnapshotFailure(e)) }
+    catch (e: SnapshotConnectionException) { throw e }
+    catch (e: Exception) { throw SnapshotConnectionException(classifySnapshotFailure(e), SnapshotStage.VALIDATION) }
 }
 
 suspend fun fetchAlerts(port: Int, key: String): AlertFeed = withContext(Dispatchers.IO) {
@@ -33,6 +34,7 @@ suspend fun fetchTerminal(port: Int, key: String, ref: String): TerminalScreen {
 private suspend fun fetchJson(port: Int, key: String, path: String, maxBytes: Int): String = withContext(Dispatchers.IO) {
     require(port in 1024..65535 && Regex("[A-Za-z0-9_-]{32}").matches(key))
     val conn = URL("http://127.0.0.1:$port$path").openConnection(Proxy.NO_PROXY) as HttpURLConnection
+    var stage = SnapshotStage.RESPONSE
     try {
         conn.requestMethod = "GET"
         conn.instanceFollowRedirects = false
@@ -48,6 +50,7 @@ private suspend fun fetchJson(port: Int, key: String, path: String, maxBytes: In
         if (path == "/v1/snapshot" && conn.responseCode != 200)
             throw SnapshotConnectionException(snapshotHttpFailure(conn.responseCode))
         check(conn.responseCode == 200)
+        stage = SnapshotStage.BODY
         check(conn.contentType?.startsWith("application/json") == true)
         val bytes = ByteArrayOutputStream()
         conn.inputStream.use { input ->
@@ -60,6 +63,12 @@ private suspend fun fetchJson(port: Int, key: String, path: String, maxBytes: In
             }
         }
         bytes.toString(Charsets.UTF_8.name())
+    } catch (e: CancellationException) { throw e }
+    catch (e: PairingException) { throw e }
+    catch (e: SnapshotConnectionException) { throw e }
+    catch (e: Exception) {
+        if (path == "/v1/snapshot") throw SnapshotConnectionException(classifySnapshotFailure(e), stage)
+        throw e
     } finally { conn.disconnect() }
 }
 

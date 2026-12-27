@@ -28,6 +28,19 @@ class TerminalViewTests(unittest.TestCase):
         self.assertNotIn("terminalRef", server.agents([dict(ROW, turn=None)], set(), KEY)[0])
         self.assertNotIn("terminalRef", server.agents([dict(ROW, address="other;bad")], set(), KEY)[0])
 
+    def test_workspace_grouping_uses_machine_and_native_id_not_role(self):
+        labels = {"herdr.space": "spaa", "herdr.tab": "tb11", "where": "Atlas / Lead"}
+        a = dict(ROW, labels=labels)
+        b = dict(ROW, address="local/t8", labels=dict(labels, **{"herdr.tab": "tb22", "where": "Atlas / QA"}))
+        c = dict(b, address="other/t8")
+        rows = server.agents([a, b, c], set(), workspace_key=KEY)
+        self.assertEqual(rows[0]["workspaceId"], rows[1]["workspaceId"])
+        self.assertNotEqual(rows[0]["workspaceId"], rows[2]["workspaceId"])
+        self.assertEqual(rows[0]["workspaceName"], "Atlas")
+        self.assertNotIn("spaa", str(rows))
+        self.assertNotIn("workspaceId", server.agents([dict(a, _detailsUnavailable=True)], set(), workspace_key=KEY)[0])
+        self.assertNotIn("workspaceId", server.agents([a], set())[0])
+
     def test_read_only_selected_current_screen(self):
         ref = server.terminal_ref(KEY, server.terminal_subject(ROW))
         calls = []
@@ -84,5 +97,7 @@ class TerminalHttpTests(unittest.TestCase):
         self.assertEqual(self.request(path="/v1/terminal/" + "0"*64, token=self.token)[0], 503)
         for method in ("POST", "PUT", "PATCH", "DELETE"):
             self.assertEqual(self.request(method=method, path=path, token=self.token)[0], 405)
+        self.assertEqual(self.request(path=path + "/control", token=self.token)[0], 404)
+        self.assertEqual(self.request(method="POST", path=path + "/input", token=self.token)[0], 405)
         self.assertNotIn(b"Fictional output", self.request(path="/v1/snapshot", token=self.token)[2])
         self.assertNotIn(b"Fictional output", self.request(path="/v1/alerts", token=self.token)[2])

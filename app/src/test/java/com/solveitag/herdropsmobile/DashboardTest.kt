@@ -118,4 +118,27 @@ class DashboardTest {
         assertEquals("Atlas · ENG-1", prCardMetadata(pr.copy(title="ENG-10: Different ticket")))
         assertEquals("Atlas", prCardMetadata(pr.copy(ticket=null,title="ENG-1: Not a linked ticket")))
     }
+
+    @Test fun savedViewsValidateScopeAndLabels() {
+        val labeled = data.copy(issues = listOf(active.copy(labels = listOf(IssueLabel("a", "Alpha"), IssueLabel("b", "Beta")), labelsComplete = true)))
+        val view = SavedView("Atlas", "In Progress", LabelSelection(setOf("label:a", "label:b"), true), "failed")
+        assertTrue(validSavedView(view, labeled))
+        assertFalse(validSavedView(view.copy(project = "Other"), labeled))
+        assertFalse(validSavedView(view.copy(labels = LabelSelection(setOf("none", "label:a"))), labeled))
+        assertFalse(validSavedView(view, labeled.copy(issues = emptyList())))
+    }
+
+    @Test fun workspaceCountsUseCurrentExplicitAssignments() {
+        val one = "a".repeat(64)
+        val two = "b".repeat(64)
+        val updated = data.copy(agents = listOf(
+            working.copy(ticketReport = "current", workspaceId = one, workspaceName = "Example"),
+            blocked.copy(ticketReport = "legacy", workspaceId = two, workspaceName = "Example")))
+        val rows = workspaceDashboard(updated)
+        assertEquals(1, rows.first { it.id == one }.linkedTickets)
+        assertEquals(1, rows.first { it.id == one }.linkedOpenPRs)
+        assertEquals(0, rows.first { it.id == two }.linkedTickets)
+        assertEquals(1, rows.first { it.id == two }.attention)
+        assertNull(workspaceDashboard(updated.copy(core = "Cached")).first().working)
+    }
 }

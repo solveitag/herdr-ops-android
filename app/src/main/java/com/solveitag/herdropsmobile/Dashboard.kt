@@ -12,9 +12,66 @@ fun laneLabel(lane: String): String = when (lane) {
     "In Review" -> "Review"
     else -> lane
 }
-fun boardIssues(data: Snapshot, project: String, query: String): List<Issue> = data.issues.filter { issue ->
+fun matchesLabel(issue: Issue, filter: String): Boolean = when (filter) {
+    "all" -> true
+    "none" -> issue.labelsComplete && issue.labels.isEmpty()
+    "unknown" -> !issue.labelsComplete
+    else -> issue.labels.any { "label:" + it.id == filter }
+}
+data class LabelSelection(val keys: Set<String> = emptySet(), val matchAll: Boolean = false)
+fun toggleLabel(selection: LabelSelection, id: String): LabelSelection {
+    val keys = when {
+        id == "all" -> emptySet()
+        id in selection.keys -> selection.keys - id
+        id == "none" || id == "unknown" -> setOf(id)
+        else -> selection.keys.filter { it.startsWith("label:") }.toSet() + id
+    }
+    return selection.copy(keys = keys)
+}
+fun matchesLabels(issue: Issue, selection: LabelSelection): Boolean =
+    selection.keys.isEmpty() || if (selection.matchAll) selection.keys.all { matchesLabel(issue, it) }
+        else selection.keys.any { matchesLabel(issue, it) }
+fun labelOptions(issues: List<Issue>): List<Pair<String, String>> {
+    val labels = issues.flatMap { it.labels }.distinctBy { it.id }
+    val names = labels.groupingBy { it.name }.eachCount()
+    return listOf("all" to "All labels", "none" to "No labels") +
+        (if (issues.any { !it.labelsComplete }) listOf("unknown" to "Labels unknown") else emptyList()) +
+        labels.sortedWith(compareBy({ it.name.lowercase(Locale.ROOT) }, { it.id })).map {
+            "label:${it.id}" to if ((names[it.name] ?: 0) > 1) "${it.name} (${it.id.take(8)})" else it.name
+        }
+}
+val prFilters = listOf("all" to "All PRs", "open" to "Open", "draft" to "Draft", "review" to "Review required",
+    "failed" to "CI failed", "pending" to "CI pending", "approved" to "Approved", "changes" to "Changes requested",
+    "conflicts" to "Conflicts", "unlinked" to "Unlinked", "merged" to "Merged", "closed" to "Closed")
+fun prFilterNeedsCurrent(filter: String) = filter in setOf("review", "failed", "pending", "approved", "changes", "conflicts")
+fun matchesPullFilter(p: Pull, filter: String, current: Boolean): Boolean {
+    if (!current && prFilterNeedsCurrent(filter)) return false
+    return when (filter) {
+        "all" -> true
+        "open" -> p.state == "OPEN"
+        "draft" -> p.state == "OPEN" && p.draft
+        "review" -> p.state == "OPEN" && !p.draft && p.review == "REVIEW_REQUIRED"
+        "failed" -> p.state == "OPEN" && p.checks in setOf("FAILURE", "ERROR")
+        "pending" -> p.state == "OPEN" && p.checks in setOf("PENDING", "EXPECTED")
+        "approved" -> p.state == "OPEN" && p.review == "APPROVED"
+        "changes" -> p.state == "OPEN" && p.review == "CHANGES_REQUESTED"
+        "conflicts" -> p.state == "OPEN" && p.mergeable == "CONFLICTING"
+        "unlinked" -> p.ticket == null
+        "merged" -> p.state == "MERGED"
+        "closed" -> p.state == "CLOSED"
+        else -> false
+    }
+}
+fun matchesPullSearch(p: Pull, query: String): Boolean =
+    query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.all { term ->
+        if (Regex("#?[0-9]+").matches(term)) p.number.toString() == term.removePrefix("#")
+        else if (Regex("[A-Za-z][A-Za-z0-9]{1,11}-[0-9]+").matches(term)) p.ticket.equals(term, ignoreCase = true)
+        else matches(term, p.title, p.ticket)
+    }
+fun boardIssues(data: Snapshot, project: String, query: String, labelFilter: LabelSelection = LabelSelection()): List<Issue> = data.issues.filter { issue ->
     (project == "All" || project == issue.project) &&
-        matches(query, issue.id, issue.title, issue.project, *data.agents.filter { it.ticket == issue.id }.map { it.name }.toTypedArray())
+        matchesLabels(issue, labelFilter) &&
+        matches(query, issue.id, issue.title, issue.project, *issue.labels.map { it.name }.toTypedArray(), *data.agents.filter { it.ticket == issue.id }.map { it.name }.toTypedArray())
 }.sortedBy { issue ->
     if ((data.demo || data.core == "Current") && data.agents.any {
         it.ticket == issue.id && (it.state == "working" || agentNeedsAttention(it))
@@ -30,13 +87,41 @@ fun agentPriority(agent: Agent): Int = when {
     else -> 3
 }
 fun searchableAgents(data: Snapshot, query: String): List<Agent> = data.agents.filter {
-    matches(query, it.name, it.app, it.ticket, data.issues.find { issue -> issue.id == it.ticket }?.title)
+    matches(query, it.name, it.app, it.ticket, it.workspaceName, data.issues.find { issue -> issue.id == it.ticket }?.title)
 }.sortedBy(::agentPriority)
 fun agentGroups(agents: List<Agent>): List<Pair<String, List<Agent>>> =
     listOf("Needs attention", "Working", "Done", "Idle").mapIndexedNotNull { priority, label ->
         val group = agents.filter { agentPriority(it) == priority }
         if (group.isEmpty()) null else label to group
     }
+// IDs are opaque, stable across bridge refreshes and distinct across machines.
+// Do not guess from a role, ticket project, or name on an older bridge.
+fun agentWorkspaceOptions(agents: List<Agent>): List<Pair<String, String>> {
+    val groups = agents.filter { it.workspaceId != null && it.workspaceName != null }.groupBy { it.workspaceId!! }
+    val names = groups.mapValues { (_, rows) -> rows.mapNotNull { it.workspaceName }.distinct().singleOrNull() ?: "Workspace (name changing)" }
+    val duplicates = names.values.groupingBy { it }.eachCount()
+    return listOf("all" to "All workspaces") + names.entries.sortedWith(compareBy({ it.value.lowercase() }, { it.key })).map {
+        it.key to (if ((duplicates[it.value] ?: 0) > 1) "${it.value} (${it.key.take(6)})" else it.value)
+    } + if (agents.any { it.workspaceId == null || it.workspaceName == null }) listOf("unknown" to "Workspace unknown") else emptyList()
+}
+fun workspaceAgents(agents: List<Agent>, selected: String): List<Agent> = agents.filter {
+    selected == "all" || if (selected == "unknown") it.workspaceId == null || it.workspaceName == null
+    else it.workspaceName != null && it.workspaceId == selected
+}
+fun workspaceAgentGroups(agents: List<Agent>, options: List<Pair<String, String>>): List<Pair<String, List<Agent>>> =
+    options.filter { it.first != "all" }.mapNotNull { (id, name) ->
+        val rows = workspaceAgents(agents, id).sortedBy(::agentPriority)
+        if (rows.isEmpty()) null else name to rows
+    }
+
+fun approvalCapabilityMessage(data: Snapshot): String? = when {
+    data.demo -> null
+    data.core != "Current" -> "Approval availability is not verified. Refresh the connection."
+    !data.approvalsEnabled -> "Command approvals are disabled on the bridge. Native permission requests require the original agent terminal."
+    data.approvals.isEmpty() -> "Command approvals enabled. No pending supported command requests. Native permission requests require the original agent terminal."
+    else -> "Review the pending command requests below. Other native permission requests require the original agent terminal."
+}
+
 fun animateAgent(data: Snapshot, agent: Agent): Boolean = coreCurrent(data) && agent.state == "working"
 fun githubCurrent(data: Snapshot): Boolean = data.demo || data.github == "Current"
 fun coreCurrent(data: Snapshot): Boolean = data.demo || data.core == "Current"
@@ -92,7 +177,7 @@ fun agentAssignmentGuidance(agent: Agent): String? =
     else null
 
 fun agentReviewGuidance(agent: Agent): String? = when {
-    agent.attention == "Approval requested" -> "Open this agent in Herdr Mobile to review and approve or deny."
+    agent.attention == "Approval requested" -> "Native permission request. Review the actual prompt and approve or deny in the original agent terminal. Supported command approvals are separate."
     agent.attention == "Question" -> "Open this agent in Herdr Mobile to answer."
     agent.attention == "Auth needed" -> "Open this agent in Herdr Mobile to authenticate."
     agent.decision -> "Open this agent in Herdr Mobile to review the decision."
@@ -112,3 +197,26 @@ fun prCiLabel(pr: Pull, current: Boolean): String =
 // shown in the title. A title alone is never used to establish a ticket association.
 fun prCardMetadata(pr: Pull): String =
     pr.project + (pr.ticket?.takeUnless { pr.title.startsWith("$it:") }?.let { " · $it" } ?: "")
+
+// Local view presets are display-only and do not capture searches or provider records.
+data class SavedView(val project: String, val lane: String, val labels: LabelSelection, val prFilter: String)
+fun validSavedView(view: SavedView, data: Snapshot): Boolean =
+    (view.project == "All" || view.project in data.projects) && view.lane in boardLanes &&
+    view.prFilter in prFilters.map { it.first } && view.labels.keys.size <= 100 &&
+    view.labels.keys.all { key -> key in labelOptions(data.issues.filter { view.project == "All" || it.project == view.project }).map { it.first } && key != "all" } &&
+    (view.labels.keys.none { it in setOf("none", "unknown") } || view.labels.keys.size == 1)
+
+data class WorkspaceSummary(val id: String, val name: String, val agents: List<Agent>,
+    val working: Int?, val attention: Int?, val linkedTickets: Int?, val linkedOpenPRs: Int?)
+fun workspaceDashboard(data: Snapshot): List<WorkspaceSummary> =
+    agentWorkspaceOptions(data.agents).filter { it.first != "all" }.map { (id, name) ->
+        val agents = workspaceAgents(data.agents, id)
+        val current = coreCurrent(data) && id != "unknown"
+        val linearCurrent = data.demo || data.linear == "Current"
+        val keys = agents.filter { data.demo || it.ticketReport == "current" }.mapNotNull { it.ticket }
+            .filter { ticket -> data.issues.any { it.id == ticket } }.toSet()
+        WorkspaceSummary(id, name, agents, if (current) agents.count { it.state == "working" } else null,
+            if (current) agents.count { it.attention != null || it.decision || it.state in setOf("blocked", "error") } else null,
+            if (current && linearCurrent) keys.size else null,
+            if (current && linearCurrent && githubCurrent(data)) data.prs.count { it.state == "OPEN" && it.ticket in keys } else null)
+    }
