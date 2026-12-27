@@ -1,6 +1,6 @@
 # Install and verify an official APK
 
-Download only the signed release asset from [GitHub Releases](https://github.com/solveitag/herdr-ops-android/releases). Engineering Ops Mobile 0.1.25, build 42, is the candidate source version. Only install a matching official signed APK once the maintainer publishes it; the latest source and the latest signed release may differ. Enable Android's permission to install apps from your chosen source only as necessary. The app requires Android 8.0 or newer.
+Download only the signed release asset from [GitHub Releases](https://github.com/solveitag/herdr-ops-android/releases). Engineering Ops Mobile 0.1.25, build 42, is the [current published beta](https://github.com/solveitag/herdr-ops-android/releases/tag/v0.1.25). Only install a matching official signed APK once the maintainer publishes it; the latest source and the latest signed release may differ. Enable Android's permission to install apps from your chosen source only as necessary. The app requires Android 8.0 or newer.
 
 The official Android package is `com.solveitag.herdropsmobile`. The public SHA-256 signing certificate fingerprint is:
 
