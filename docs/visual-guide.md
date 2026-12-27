@@ -1,13 +1,13 @@
 # Engineering Ops Mobile visual guide
 
-The illustrations show the earlier v0.1.6 beta; the current v0.1.19 source has additional reporting and connection features. Engineering Ops gives a trusted owner a mobile view of desktop engineering activity and current requests without replacing Herdr.
+The illustrations show the earlier v0.1.6 beta; the v0.1.25 candidate adds workspace grouping, multi-label and PR filters, saved views and feedback. Engineering Ops gives a trusted owner a mobile view of desktop engineering activity and current requests without replacing Herdr.
 
 The images below are **screenshot-style documentation illustrations**, not native Android captures. All content comes from the checked-in fictional demo (Atlas and Horizon, ENG tickets, PR #42 and example agent output). They show the light appearance and approximate native layout. No actual ticket, agent session, terminal, pairing information or customer data is included. Live status, links and actions will differ. See [architecture](architecture.md) for the connection, trust boundaries and data flow.
 
 ## 1. Board and agents
 
 <p>
-  <img src="screenshots/board.png" alt="Fictional Board showing a project picker and active ENG-102 ticket" width="300">
+  <img src="screenshots/board-v0125.png" alt="Fictional Board showing a project picker and active ENG-102 ticket" width="300">
   <img src="screenshots/agents.png" alt="Fictional Agents view with a blocked agent, working agent and completed agent below" width="300">
 </p>
 

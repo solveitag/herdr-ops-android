@@ -4,13 +4,16 @@ import org.json.JSONObject
 import java.net.URI
 import java.time.Instant
 
+data class IssueLabel(val id: String, val name: String)
 data class Issue(val id: String, val title: String, val project: String, val status: String,
-                 val lane: String, val priority: Int, val url: String?, val completedAt: String? = null)
+                 val lane: String, val priority: Int, val url: String?, val completedAt: String? = null,
+                 val labels: List<IssueLabel> = emptyList(), val labelsComplete: Boolean = false)
 data class Agent(val id: String, val name: String, val app: String, val state: String,
                  val ticket: String?, val unmatched: Boolean, val attention: String?, val decision: Boolean,
                  val ticketReport: String = "not-reported", val terminalRef: String? = null,
                  val attentionRefs: List<String> = emptyList(), val lastReportedTicket: String? = null,
-                 val structuredReports: List<StructuredReport> = emptyList(), val structuredDecisionOnly: Boolean = false)
+                 val structuredReports: List<StructuredReport> = emptyList(), val structuredDecisionOnly: Boolean = false,
+                 val workspaceId: String? = null, val workspaceName: String? = null)
 
 data class StructuredReport(val kind: String, val fields: List<Pair<String, String>>)
 
@@ -112,8 +115,18 @@ fun parseSnapshot(raw: String): Snapshot {
         val id = it.getString("id")
         val url = if (demo) null else safeLink(it.optional("url"), "linear.app")
             ?.takeIf { link -> URI(link).rawPath.split("/").getOrNull(3) == id }
+        val rawLabels = it.optJSONArray("labels")
+        val labels = (0 until minOf(rawLabels?.length() ?: 0, 32)).mapNotNull { index ->
+            val row = rawLabels?.optJSONObject(index) ?: return@mapNotNull null
+            val key = row.opt("id") as? String ?: return@mapNotNull null
+            val name = row.opt("name") as? String ?: return@mapNotNull null
+            if (!Regex("[A-Za-z0-9_-]{1,80}").matches(key) || name.isBlank() ||
+                name.codePointCount(0, name.length) > 120 || name.any { c -> c.code < 32 || c.code in 127..159 }) null
+            else IssueLabel(key, name)
+        }.distinctBy { row -> row.id }
+        val complete = it.opt("labelsComplete") == true && rawLabels != null && rawLabels.length() == labels.size
         Issue(id, it.getString("title"), it.getString("project"),
-            it.getString("status"), it.getString("lane"), it.getInt("priority"), url, it.reportDate("completedAt"))
+            it.getString("status"), it.getString("lane"), it.getInt("priority"), url, it.reportDate("completedAt"), labels, complete)
     }
     val terminalViewEnabled = !demo && j.optBoolean("terminalViewEnabled", false)
     val agents = j.rows("agents", 1000).map {
@@ -140,7 +153,9 @@ fun parseSnapshot(raw: String): Snapshot {
             currentTicket, it.getBoolean("unmatched") && (demo || report == "current"), it.optional("attention"), (it.getBoolean("decision") && !it.optBoolean("structuredDecision")) || structured.any { r -> r.kind == "decision" },
             report,
             if (terminalViewEnabled) it.optional("terminalRef")?.takeIf(::validTerminalRef) else null,
-            if (!demo && j.getString("core") == "Current") it.attentionRefs() else emptyList(), historical, structured, it.optBoolean("structuredDecision"))
+            if (!demo && j.getString("core") == "Current") it.attentionRefs() else emptyList(), historical, structured, it.optBoolean("structuredDecision"),
+            it.optional("workspaceId")?.takeIf { id -> Regex("[0-9a-f]{64}").matches(id) },
+            it.optional("workspaceName")?.takeIf { name -> name.length in 1..120 && name.none { c -> c.isISOControl() } })
     }
     val prs = j.rows("prs", 1000).map {
         val number = it.getInt("number")

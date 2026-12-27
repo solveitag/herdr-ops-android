@@ -20,3 +20,5 @@ This is a documentation-only utility, not a bridge command or Android build depe
 
 Never commit live snapshots, credentials, machine details, pairing information, notification history or actual terminal output. Do not use private agent, ticket or PR data as screenshots in this repository.
 
+
+The v0.1.25 Board and Agents illustrations are generated separately from entirely fictional hard-coded text. Run `python3 docs/screenshots/render_v0125.py` with Pillow and DejaVu Sans installed. They show updated controls, not native acceptance evidence.

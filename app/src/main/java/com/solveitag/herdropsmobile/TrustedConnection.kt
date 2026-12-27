@@ -183,6 +183,7 @@ class TrustedConnection(val port: Int, private val key: String,
     private val lock = Mutex()
     private var token: String? = null
     internal fun secretForStorage(): String = key
+    internal fun viewPreferencesScope(scopeDigest: String): String = trustMac(key, "local-view-preferences", port.toString(), scopeDigest).hex()
 
     suspend fun sessionToken(): String = lock.withLock {
         token?.let { return@withLock it }

@@ -49,4 +49,15 @@ class AlertFeedTest {
         assertEquals("CI check failed", alertTitle(listOf(failed)))
         assertEquals("Engineering Ops needs attention", alertTitle(listOf(approval, failed)))
     }
+
+    @Test fun optionalNotificationCategoriesNeverMuteApprovalsOrReplayObservedAlerts() {
+        val decision = AlertEvent("d".repeat(64), "core", "agent_decision")
+        val permission = AlertEvent("f".repeat(64), "core", "agent_permission")
+        val events = listOf(approval, question, failed, decision, permission)
+        val tracker = AlertTracker()
+        val feed = AlertFeed(false, setOf("approvals", "core", "github"), events)
+        val muted = NotificationPreferences(ci = false, pr = false, decisions = false)
+        assertEquals(setOf(approval, question, permission), notificationEvents(tracker.observe(feed), muted).toSet())
+        assertTrue(notificationEvents(tracker.observe(feed), NotificationPreferences()).isEmpty())
+    }
 }

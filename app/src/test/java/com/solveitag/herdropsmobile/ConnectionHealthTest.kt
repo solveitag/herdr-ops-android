@@ -106,4 +106,35 @@ class ConnectionHealthTest {
         assertTrue(snapshotVerified(true, true, 2, 2, 2, 2, null))
         assertEquals(listOf(approval), dashboardSnapshot(request, true)!!.approvals)
     }
+
+    @Test fun connectionEvidenceNeverConfusesLocalForwardWithVerifiedBridge() {
+        for (failure in ConnectionFailure.entries) {
+            val steps = connectionSteps(failure, false, true, false)
+            assertEquals(3, steps.size)
+            assertTrue(steps.none { it.state == "Fresh" || it.state == "Trusted session verified" })
+        }
+        assertEquals("Connection refused / unavailable", connectionSteps(ConnectionFailure.UNREACHABLE, false, true, false)[0].state)
+        assertEquals("Rejected", connectionSteps(ConnectionFailure.TRUST_REJECTED, false, true, false)[1].state)
+        assertEquals("Unavailable (HTTP 503)", connectionSteps(ConnectionFailure.SNAPSHOT_UNAVAILABLE, false, true, false)[2].state)
+        assertEquals("Fresh", connectionSteps(null, true, true, false)[2].state)
+        assertTrue(connectionSteps(null, true, false, true).isEmpty())
+    }
+
+    @Test fun diagnosticAttemptShowsFixedStageAndBoundedRetryOnly() {
+        val error = PairingIoException(PairingIoPhase.HEADERS, PairingIoKind.TIMEOUT)
+        val timedOut = ConnectionAttempt.failed(error, first, 1, true)
+        assertEquals(first, timedOut.at)
+        assertEquals("Trusted session: waiting for response", timedOut.stage)
+        assertEquals(5L, timedOut.retrySeconds)
+        val invalid = ConnectionAttempt.failed(SnapshotConnectionException(ConnectionFailure.INVALID_RESPONSE,
+            SnapshotStage.VALIDATION), next, 50, true)
+        assertEquals("Validating snapshot", invalid.stage)
+        assertEquals(30L, invalid.retrySeconds)
+        val expired = ConnectionAttempt.failed(PairingException(), next, 1, false)
+        assertNull(expired.retrySeconds)
+        val raw = ConnectionAttempt.failed(IOException("fictional confidential text"), "invalid", 2, true)
+        assertNull(raw.at)
+        assertFalse(raw.toString().contains("confidential"))
+        assertNull(ConnectionAttempt.success(next).failure)
+    }
 }

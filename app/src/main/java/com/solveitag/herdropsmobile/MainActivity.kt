@@ -127,7 +127,8 @@ private enum class Page(val title: String, val glyph: Int) {
     Home("Home", R.drawable.ic_nav_home),
     Board("Board", R.drawable.ic_nav_board), Agents("Agents", R.drawable.ic_nav_agents),
     PRs("PRs", R.drawable.ic_nav_pull), Attention("Alerts", R.drawable.ic_nav_alerts), Activity("Activity", R.drawable.ic_nav_home),
-    Digest("Daily digest", R.drawable.ic_nav_home), Projects("Projects", R.drawable.ic_nav_home)
+    Digest("Daily digest", R.drawable.ic_nav_home), Projects("Projects", R.drawable.ic_nav_home),
+    Workspaces("Workspaces", R.drawable.ic_nav_agents), Feedback("Feedback", R.drawable.ic_nav_home), Preferences("Saved views", R.drawable.ic_nav_home)
 }
 private fun tone(value: String): Color = when (value) {
     "Current", "done", "Done", "SUCCESS", "MERGED", "All current" -> Color(0xFF168967)
@@ -149,6 +150,10 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
         surface = Color.White, surfaceVariant = Color(0xFFE6ECF2), primaryContainer = Color(0xFFDCEBFA), onPrimaryContainer = Color(0xFF164C76))
     MaterialTheme(colorScheme = colors) {
         val context = LocalContext.current
+        val preferences = remember { ViewPreferences(context) }
+        var alertPrefs by remember { mutableStateOf(preferences.alerts()) }
+        var prefNotice by remember { mutableStateOf<String?>(null) }
+        var viewRevision by remember { mutableIntStateOf(0) }
         // An active opt-in service owns an in-memory session; ordinary process
         // death still discards the key and all app data.
         val initialMonitor = remember { AlertMonitoring.session }
@@ -171,9 +176,17 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
         var portInput by remember { mutableStateOf((initialMonitor?.port ?: initialTrust?.port ?: DEFAULT_BRIDGE_PORT).toString()) }
         var keyInput by remember { mutableStateOf("") }
         var port by remember { mutableIntStateOf(initialMonitor?.port ?: initialTrust?.port ?: DEFAULT_BRIDGE_PORT) }
+        var labelFilter by remember(trusted, port) { mutableStateOf(LabelSelection()) }
+        var prFilter by remember(trusted, port) { mutableStateOf("all") }
+        var agentWorkspace by remember(trusted, port) { mutableStateOf("all") }
+        var agentGrouping by remember(trusted, port) { mutableStateOf("workspace") }
+        fun chooseProject(value: String) {
+            if (project != value) { project = value; labelFilter = LabelSelection(); prFilter = "all" }
+        }
         var sessionKey by remember { mutableStateOf<String?>(initialMonitor?.key) }
         var snapshot by remember { mutableStateOf<Snapshot?>(if (initialMonitor == null && initialTrust == null) demo else null) }
         var failure by remember { mutableStateOf<ConnectionFailure?>(null) }
+        var attempt by remember(port, trusted) { mutableStateOf(ConnectionAttempt()) }
         var history by remember { mutableStateOf(SessionHealth()) }
         var timeline by remember { mutableStateOf(ActivityTimeline()) }
         var reportWeek by remember { mutableStateOf(false) }
@@ -225,7 +238,7 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
         val manualRefresh = { if (connectedIntent && !refreshing) { refreshing = true; refresh++ }; Unit }
         val secureWindow = shouldSecureWindow(live, settings, foreground, allowScreenshots)
         SideEffect { secure(secureWindow) }
-        val dashboardListState = remember(selected, project, lane, search, focus) { LazyListState() }
+        val dashboardListState = remember(selected, project, lane, search, focus, labelFilter, prFilter) { LazyListState() }
         val requestTrust = trusted
         val requestKey = if (requestTrust == null) sessionKey else null
         val requestPort = port
@@ -238,7 +251,7 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
                 // Expired sessions discard the rejected key and private data.
                 // Stay disconnected until the owner explicitly pairs or selects demo.
                 if (failure != ConnectionFailure.PAIRING_EXPIRED) {
-                    snapshot = demo; failure = null
+                    snapshot = demo; failure = null; attempt = ConnectionAttempt()
                 }
                 refreshing = false
                 verifiedVisit = -1; verifiedRefresh = -1
@@ -263,12 +276,14 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
                     verifiedVisit = requestVisit
                     verifiedRefresh = requestRefresh
                     failure = null
+                    attempt = ConnectionAttempt.success(Instant.now().toString())
                     consecutiveFailures = 0
                 } catch (e: CancellationException) { throw e }
                 catch (e: PairingException) {
                     if (AlertMonitoring.session?.key == key) AlertMonitoring.stop(context)
                     snapshot = null; history = SessionHealth(); timeline = ActivityTimeline()
                     failure = ConnectionFailure.PAIRING_EXPIRED
+                    attempt = ConnectionAttempt.failed(e, Instant.now().toString(), 1, false)
                     sessionKey = null; keyInput = ""; allowScreenshots = false
                     pendingMonitor = null; pendingNotice = null
                     verifiedVisit = -1; verifiedRefresh = -1; refreshing = false
@@ -286,6 +301,7 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
                     verifiedVisit = -1; verifiedRefresh = -1
                     failure = classifySnapshotFailure(e)
                     consecutiveFailures = (consecutiveFailures + 1).coerceAtMost(4)
+                    attempt = ConnectionAttempt.failed(e, Instant.now().toString(), consecutiveFailures, true)
                 }
                 refreshing = false
                 delay(snapshotRetryDelayMs(consecutiveFailures))
@@ -295,6 +311,8 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
         val awaitingFresh = live && !verified
         val checking = awaitingFresh && error == null
         val data = dashboardSnapshot(snapshot, verified)
+        val viewScopeKey = if (verified) viewScope(trusted, data) else null
+        val savedSlots = remember(viewScopeKey, viewRevision) { (0..2).map { preferences.read(viewScopeKey, it) } }
         LaunchedEffect(verified, data, pendingNotice, noticeRefresh, refresh, error, selected) {
             val notice = pendingNotice
             if (notice != null && (selected != Page.Attention || error != null ||
@@ -320,8 +338,11 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
         LaunchedEffect(review, foreground, verified) {
             if (!verified || review == null || !review.reviewable) reviewId = null
         }
+        LaunchedEffect(data?.activityScope) {
+            labelFilter = LabelSelection(); prFilter = "all"
+        }
         LaunchedEffect(data?.projects) {
-            if (data != null && project != "All" && project !in data.projects) project = "All"
+            if (data != null && project != "All" && project !in data.projects) chooseProject("All")
         }
         val reviewVisible = verified && review != null && review.reviewable && data?.demo == false
         val back = dashboardBackAction(
@@ -344,13 +365,15 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
             }
         }
         if (terminalAvailable && viewedAgent != null && data != null) {
-            TerminalViewer(viewedAgent, data.demo, port, sessionKey, captureAllowed = !secureWindow,
-                close = { terminalAgentId = null }, openHerdr = openHerdr)
+            key(viewedAgent.id, viewedAgent.terminalRef, port, sessionKey) {
+                TerminalViewer(viewedAgent, data.demo, port, sessionKey, captureAllowed = !secureWindow,
+                    close = { terminalAgentId = null }, openHerdr = openHerdr)
+            }
         } else {
             Scaffold(
                 containerColor = MaterialTheme.colorScheme.background,
                 topBar = {
-                    Header(data, live, selected !in setOf(Page.Home, Page.Digest, Page.Projects), searchOpen, search, { search = it }, {
+                    Header(data, live, selected !in setOf(Page.Home, Page.Digest, Page.Projects, Page.Workspaces, Page.Feedback, Page.Preferences), searchOpen, search, { search = it }, {
                         searchOpen = !searchOpen
                         if (!searchOpen) search = ""
                     }, { settings = true }, { healthOpen = true }, manualRefresh, refreshing, awaitingFresh, error, connectedIntent)
@@ -363,33 +386,59 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
                 Box(Modifier.fillMaxSize().padding(padding)) {
                     if (data != null) {
                         // Recreate the list only when filters/navigation change, not on periodic updates.
-                        key(selected, project, lane, search, focus) {
+                        key(selected, project, lane, search, focus, labelFilter, prFilter) {
                             val listContent: @Composable () -> Unit = {
                                 LazyColumn(Modifier.fillMaxSize(), state = dashboardListState, verticalArrangement = Arrangement.spacedBy(7.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
                                     when (selected) {
                                         Page.Home -> overviewContent(data, verified) { target ->
-                                            selected = target; project = "All"; lane = "In Progress"
+                                            selected = target; if (target !in setOf(Page.Preferences, Page.Feedback, Page.Workspaces)) { chooseProject("All"); lane = "In Progress"; labelFilter = LabelSelection(); prFilter = "all" }
                                             search = ""; searchOpen = false; focus = null; pendingNotice = null; noticeMessage = null
                                         }
                                         Page.Digest, Page.Projects -> reportingContent(data, timeline, verified,
-                                            selected == Page.Digest, project, { project = it }, reportWeek, { reportWeek = it }) { target, scoped ->
-                                            selected = target; project = scoped; lane = "In Progress"
+                                            selected == Page.Digest, project, { chooseProject(it) }, reportWeek, { reportWeek = it }) { target, scoped ->
+                                            selected = target; chooseProject(scoped); lane = "In Progress"
                                             search = ""; searchOpen = false; focus = null; pendingNotice = null; noticeMessage = null
                                         }
-                                        Page.Activity -> activityContent(data, timeline, verified, activitySource, { activitySource = it }, project, { project = it }, search, openLink, { terminalAgentId = it.id }) { event ->
+                                        Page.Activity -> activityContent(data, timeline, verified, activitySource, { activitySource = it }, project, { chooseProject(it) }, search, openLink, { terminalAgentId = it.id }) { event ->
                                             val latest = dashboardSnapshot(snapshot, verified)
                                             if (latest != null && activityDestination(event, latest, verified)) {
                                                 project = activitySamples(latest)[event.source]?.singleOrNull { it.key == event.key }?.project ?: "All"
                                                 search = when (event.source) { ActivitySource.Linear -> event.ticket.orEmpty(); ActivitySource.GitHub -> "#${event.key}"; ActivitySource.Core -> event.label; ActivitySource.Requests -> "" }
-                                                searchOpen = search.isNotBlank()
+                                                searchOpen = search.isNotBlank(); labelFilter = LabelSelection(); prFilter = "all"
                                                 selected = when (event.source) { ActivitySource.Linear -> Page.Board; ActivitySource.GitHub -> Page.PRs; ActivitySource.Core -> Page.Agents; ActivitySource.Requests -> Page.Attention }
                                                 if (event.source == ActivitySource.Linear) lane = latest.issues.single { it.id == event.key }.lane
                                             }
                                         }
-                                        Page.Board -> boardContent(data, project, { project = it }, lane, { lane = it }, search, openLink, checking)
-                                        Page.Agents -> agentsContent(data, search, openLink, openHerdr, checking, { terminalAgentId = it.id }) { reviewId = it.id }
-                                        Page.PRs -> prsContent(data, project, { project = it }, search, openLink, checking)
+                                        Page.Workspaces -> workspaceContent(data) { workspace ->
+                                            agentWorkspace = workspace; selected = Page.Agents; agentGrouping = "workspace"; search = ""; searchOpen = false
+                                        }
+                                        Page.Feedback -> feedbackContent(openLink)
+                                        Page.Preferences -> {
+                                            val scopeKey = viewScopeKey
+                                            val current = SavedView(project, lane, labelFilter, prFilter)
+                                            val slots = savedSlots
+                                            savedViewsContent(scopeKey != null, current, slots, prefNotice, alertPrefs,
+                                                save = { i ->
+                                                    prefNotice = if (verified && preferences.save(scopeKey, i, current, data)) "View saved on this phone." else "Could not save. Check current filters and trusted connection."
+                                                    viewRevision++
+                                                }, apply = { i ->
+                                                    val saved = slots[i]
+                                                    if (verified && saved != null && validSavedView(saved, data)) {
+                                                        project = saved.project; lane = saved.lane; labelFilter = saved.labels; prFilter = saved.prFilter
+                                                        search = ""; searchOpen = false; selected = Page.Board; prefNotice = "Saved view applied."
+                                                    } else prefNotice = "Saved view unavailable. Check project, labels and trusted connection."
+                                                }, clear = { i ->
+                                                    prefNotice = if (preferences.clear(i)) "View cleared." else "Could not clear view."
+                                                    viewRevision++
+                                                }, onAlerts = { next ->
+                                                    if (preferences.saveAlerts(next)) { alertPrefs = next; prefNotice = "Notification settings saved." }
+                                                    else prefNotice = "Could not save notification settings."
+                                                })
+                                        }
+                                        Page.Board -> { item { TextButton(onClick = { selected = Page.Preferences; prefNotice = null }) { Text("Saved views") } }; boardContent(data, project, { chooseProject(it) }, lane, { lane = it }, search, openLink, checking, labelFilter, { labelFilter = it }) }
+                                        Page.Agents -> agentsContent(data, search, openLink, openHerdr, checking, { terminalAgentId = it.id }, agentWorkspace, { agentWorkspace = it }, agentGrouping, { agentGrouping = it }) { reviewId = it.id }
+                                        Page.PRs -> { item { TextButton(onClick = { selected = Page.Preferences; prefNotice = null }) { Text("Saved views") } }; prsContent(data, project, { chooseProject(it) }, search, openLink, checking, prFilter, { prFilter = it }) }
                                         Page.Attention -> attentionContent(data, search, openLink, openHerdr, checking, focus, noticeMessage,
                                             { focus = it; noticeMessage = null }, { terminalAgentId = it.id }) { reviewId = it.id }
                                     }
@@ -479,13 +528,22 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
                         }, fontWeight = FontWeight.SemiBold,
                             color = if (failure != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                         failure?.let { Text(it.guidance, style = MaterialTheme.typography.bodySmall) }
+                        for (step in connectionSteps(failure, verified, trusted != null, data?.demo == true)) {
+                            Text(step.name + ": " + step.state, fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodySmall)
+                            Text(step.detail, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (failure != null && attempt.failure == failure) {
+                            attempt.stage?.let { Text("Last failed step: $it", style = MaterialTheme.typography.bodySmall) }
+                        }
+                        Text("Last completed connection attempt: " + healthTime(attempt.at), style = MaterialTheme.typography.bodySmall)
                         desktopListenerCheck(failure, port)?.let { command ->
                             Text("Desktop check (SSH / WSL)", fontWeight = FontWeight.SemiBold)
                             Text(command, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                             Text("No LISTEN row means no listener was observed on the configured desktop destination port. Verify the actual destination in Termius if it differs from the phone port. A listener alone does not prove bridge identity; an authenticated snapshot is the connection check.",
                                 style = MaterialTheme.typography.bodySmall)
                         }
-                        if (connectedIntent && failure != null) Text("Automatic retry while the app is open. Retry now to refresh immediately.",
+                        if (connectedIntent && failure != null) Text(attempt.retrySeconds?.let { "Automatic retry while the app is open (waiting $it seconds after a failed request). Retry now to refresh immediately." } ?: "Automatic retry while the app is open. Retry now to refresh immediately.",
                             style = MaterialTheme.typography.bodySmall)
                         Text("Last successful bridge response: " + healthTime(history.bridgeAt), style = MaterialTheme.typography.bodySmall)
                         if (awaitingFresh && data != null) Text("Last known data only. Requests and terminal previews are disabled until verified.",
@@ -525,6 +583,8 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
                     OutlinedButton(enabled = !enrollmentBusy, onClick = {
                         keyInput = ""; settings = false; helpOrigin = HelpOrigin.Settings
                     }, modifier = Modifier.fillMaxWidth()) { Text("Help & setup") }
+                    feedbackLinks.forEach { (label, url) -> TextButton(onClick = { openLink(url) }) { Text(label) } }
+                    Text("Public links only. Remove confidential information before submitting; no workspace data is attached.", style = MaterialTheme.typography.bodySmall)
                     Text("Start the desktop bridge and your Termius local forward. Enter only the local port, not a URL.",
                         style = MaterialTheme.typography.bodyMedium)
                     OutlinedTextField(portInput, { portInput = it.filter(Char::isDigit).take(5) },
@@ -548,6 +608,7 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
                         style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
                     Text("Background alerts", fontWeight = FontWeight.SemiBold)
+                    NotificationChoices(alertPrefs) { next -> if (preferences.saveAlerts(next)) alertPrefs = next else Toast.makeText(context, "Could not save notification settings", Toast.LENGTH_SHORT).show() }
                     Text(AlertMonitoring.status, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Check for new alerts while you use other apps. Keep Termius connected. Android may pause monitoring after extended use.",
@@ -587,9 +648,10 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
                             enrollmentError = "Could not remove saved pairing. Retry or clear app data."
                             return@TextButton
                         }
+                        preferences.forgetViews(); viewRevision++
                         trusted = null; enrollmentError = null
                         AlertMonitoring.stop(context); pendingMonitor = null; focus = null; pendingNotice = null; noticeMessage = null
-                        sessionKey = null; snapshot = demo; history = SessionHealth(); timeline = ActivityTimeline(); verifiedVisit = -1; verifiedRefresh = -1; failure = null; keyInput = ""; project = "All"; search = ""; searchOpen = false; settings = false; allowScreenshots = false
+                        sessionKey = null; snapshot = demo; history = SessionHealth(); timeline = ActivityTimeline(); verifiedVisit = -1; verifiedRefresh = -1; failure = null; attempt = ConnectionAttempt(); keyInput = ""; project = "All"; search = ""; searchOpen = false; settings = false; allowScreenshots = false
                     }) { Text("Forget on this phone / demo") }
                 }
             },
@@ -608,7 +670,7 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
                                     catch (_: Exception) { throw EnrollmentException(EnrollmentStage.STORAGE, EnrollmentProblem.STORAGE) }
                                 } else trustStore.forget()
                                 AlertMonitoring.stop(context); pendingMonitor = null; focus = null; pendingNotice = null; noticeMessage = null
-                                port = selectedPort; snapshot = null; history = SessionHealth(); timeline = ActivityTimeline(); verifiedVisit = -1; verifiedRefresh = -1; failure = null
+                                port = selectedPort; snapshot = null; history = SessionHealth(); timeline = ActivityTimeline(); verifiedVisit = -1; verifiedRefresh = -1; failure = null; attempt = ConnectionAttempt()
                                 trusted = enrolled; sessionKey = if (persistent) null else code
                                 refresh++; keyInput = ""; project = "All"; search = ""; searchOpen = false; settings = false; allowScreenshots = false
                             } catch (e: CancellationException) { throw e }
@@ -684,14 +746,14 @@ private fun OpsApp(demo: Snapshot, foreground: Boolean, foregroundVisit: Int, al
 
 @Composable private fun BottomNavigation(selected: Page, data: Snapshot?, select: (Page) -> Unit) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
-        Page.entries.filter { it !in setOf(Page.Activity, Page.Digest, Page.Projects) }.forEach { page ->
+        Page.entries.filter { it !in setOf(Page.Activity, Page.Digest, Page.Projects, Page.Workspaces, Page.Feedback, Page.Preferences) }.forEach { page ->
             val amount = when (page) {
                 Page.Agents -> data?.agents?.size
                 Page.PRs -> data?.takeIf(::githubCurrent)?.prs?.count { it.state == "OPEN" }
                 Page.Attention -> data?.let(::attentionCount)
                 else -> null
             }
-            NavigationBarItem(selected = selected == page || (selected in setOf(Page.Activity, Page.Digest, Page.Projects) && page == Page.Home), onClick = { select(page) },
+            NavigationBarItem(selected = selected == page || (selected in setOf(Page.Activity, Page.Digest, Page.Projects, Page.Workspaces, Page.Feedback, Page.Preferences) && page == Page.Home), onClick = { select(page) },
                 icon = {
                     BadgedBox(badge = {
                         if (amount != null && amount > 0) androidx.compose.material3.Badge(
@@ -729,7 +791,7 @@ private fun LazyListScope.overviewContent(data: Snapshot, verified: Boolean, nav
             Text(if (data.demo) "Fictional demo · ${overview.projects.value} selected projects"
                 else "Selected projects: ${overview.projects.value}",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            listOf(Page.Digest to "Daily digest", Page.Projects to "Project dashboard").forEach { (target, title) ->
+            listOf(Page.Workspaces to "Workspace dashboard", Page.Digest to "Daily digest", Page.Projects to "Project dashboard", Page.Preferences to "Saved views & alerts", Page.Feedback to "Send feedback").forEach { (target, title) ->
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.surface).clickable(role = Role.Button) { navigate(target) }
                     .padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1009,44 +1071,131 @@ private data class ReportMetric(val label: String, val value: Int?, val health: 
     }
 }
 
+@Composable private fun DataFilter(title: String, choices: List<Pair<String, String>>, selected: String, choose: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp)) {
+            Text("$title: " + (choices.firstOrNull { it.first == selected }?.second ?: "Unavailable"), Modifier.weight(1f))
+            Glyph(R.drawable.ic_nav_chevron, "Choose filter", Modifier.size(18.dp))
+        }
+        DropdownMenu(expanded, { expanded = false; query = "" }, modifier = Modifier.heightIn(max = 380.dp)) {
+            if (choices.size > 12) OutlinedTextField(query, { query = it.take(120) }, label = { Text("Find option") },
+                singleLine = true, modifier = Modifier.padding(horizontal = 12.dp).width(240.dp))
+            val shown = choices.filter { it.first == "all" || it.second.contains(query, ignoreCase = true) }
+            shown.take(100).forEach { (key, name) ->
+                DropdownMenuItem(text = { Text(if (key == selected) "✓ $name" else name) },
+                    onClick = { expanded = false; query = ""; choose(key) })
+            }
+            if (shown.size > 100) DropdownMenuItem(text = { Text("Search to narrow options") }, onClick = {}, enabled = false)
+        }
+    }
+}
+
+@Composable private fun LabelFilter(choices: List<Pair<String, String>>, selected: LabelSelection, apply: (LabelSelection) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf(LabelSelection()) }
+    var query by remember { mutableStateOf("") }
+    val summary = when (selected.keys.size) {
+        0 -> "All labels"
+        1 -> choices.firstOrNull { it.first in selected.keys }?.second ?: "Unavailable label"
+        else -> "${selected.keys.size} labels (${if (selected.matchAll) "all" else "any"})"
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        OutlinedButton(onClick = { draft = selected; query = ""; expanded = true }, modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(10.dp)) {
+            Text("Labels: $summary", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Glyph(R.drawable.ic_nav_chevron, "Choose labels", Modifier.size(18.dp))
+        }
+        if (selected.keys.isNotEmpty()) TextButton(onClick = { apply(LabelSelection()) }) { Text("Clear") }
+    }
+    if (expanded) {
+        val missing = draft.keys.filter { key -> choices.none { it.first == key } }
+            .map { key -> key to "Unavailable label (${key.takeLast(8)})" }
+        val filtered = (choices + missing).filter { it.first == "all" || it.second.contains(query, ignoreCase = true) }
+        AlertDialog(
+            onDismissRequest = { expanded = false },
+            title = { Text("Filter by labels") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(query, { query = it.take(120) }, label = { Text("Find a label") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text(if (draft.keys.isEmpty()) "All labels" else "${draft.keys.size} selected", style = MaterialTheme.typography.labelMedium)
+                    if (draft.keys.none { it == "none" || it == "unknown" }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            FilterChip(selected = !draft.matchAll, onClick = { draft = draft.copy(matchAll = false) }, label = { Text("Match any") })
+                            FilterChip(selected = draft.matchAll, onClick = { draft = draft.copy(matchAll = true) }, label = { Text("Match all") })
+                        }
+                    }
+                    TextButton(onClick = { draft = LabelSelection() }) { Text("Clear selection") }
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
+                        items(filtered, key = { it.first }) { (id, name) ->
+                            val checked = if (id == "all") draft.keys.isEmpty() else id in draft.keys
+                            Row(Modifier.fillMaxWidth().clickable { draft = toggleLabel(draft, id) }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = checked, onCheckedChange = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { expanded = false; apply(draft) }) { Text("Apply") } },
+            dismissButton = { TextButton(onClick = { expanded = false }) { Text("Cancel") } }
+        )
+    }
+}
+
 private fun LazyListScope.boardContent(data: Snapshot, project: String, onProject: (String) -> Unit,
-    lane: String, onLane: (String) -> Unit, search: String, open: (String?) -> Unit, checking: Boolean) {
-    val rows = boardIssues(data, project, search)
+    lane: String, onLane: (String) -> Unit, search: String, open: (String?) -> Unit, checking: Boolean,
+    labelFilter: LabelSelection, onLabel: (LabelSelection) -> Unit) {
+    val rows = boardIssues(data, project, search, labelFilter)
+    val choices = labelOptions(data.issues.filter { project == "All" || it.project == project })
+    val acrossLanes = search.isNotBlank() || labelFilter.keys.isNotEmpty()
     item { SectionTitle("Board", "${rows.size} tickets") }
     if (data.projects.size > 1) item { ProjectFilter(data.projects, project, onProject) }
     if (!checking && data.linear == "Unavailable") item { Empty("Linear snapshot unavailable. Check desktop configuration.") }
     else if (!checking && data.linear == "Cached") item { Empty("Linear is cached. Ticket data may be stale.") }
-    if (search.isBlank()) item { LanePicker(rows, lane, onLane) }
-    else item { Empty("Search results across all lanes") }
-    for (l in visibleLanes(lane, search)) {
+    item { LabelFilter(choices, labelFilter, onLabel) }
+    if (!acrossLanes) item { LanePicker(rows, lane, onLane) }
+    else item { Empty("Filtered results across all lanes") }
+    for (l in if (acrossLanes) boardLanes else visibleLanes(lane, search)) {
         val inLane = rows.filter { it.lane == l }
-        if (search.isBlank() || inLane.isNotEmpty()) {
+        if (!acrossLanes || inLane.isNotEmpty()) {
             item { SectionTitle(l, inLane.size.toString()) }
             if (inLane.isEmpty()) item { Empty("No tickets in this lane") }
             items(inLane, key = { "ticket-${it.id}" }) { issue -> IssueCard(issue, data, open) }
         }
     }
-    if (search.isNotBlank() && rows.isEmpty()) item { Empty("No matching tickets") }
+    if (acrossLanes && rows.isEmpty()) item { Empty("No matching tickets") }
 }
 
-private fun LazyListScope.agentsContent(data: Snapshot, search: String, open: (String?) -> Unit, openHerdr: () -> Unit, checking: Boolean, preview: (Agent) -> Unit, review: (Approval) -> Unit) {
-    val visible = searchableAgents(data, search)
-    item { SectionTitle("Agents", visible.size.toString()) }
+private fun LazyListScope.agentsContent(data: Snapshot, search: String, open: (String?) -> Unit, openHerdr: () -> Unit, checking: Boolean, preview: (Agent) -> Unit,
+    workspace: String, onWorkspace: (String) -> Unit, grouping: String, onGrouping: (String) -> Unit, review: (Approval) -> Unit) {
+    val choices = agentWorkspaceOptions(data.agents)
+    val visible = workspaceAgents(searchableAgents(data, search), workspace)
+    item { SectionTitle("Agents", "${visible.size}/${data.agents.size}") }
+    item { DataFilter("Workspace", choices, workspace, onWorkspace) }
+    item { DataFilter("Group by", listOf("workspace" to "Workspace", "attention" to "Attention"), grouping, onGrouping) }
+    approvalCapabilityMessage(data)?.let { message -> item { Empty(message) } }
     approvalItems(data, search, review)
     if (!checking && data.core == "Unavailable") item { Empty("Herdr Core unavailable. Agent status unknown.") }
     else if (!checking && data.core == "Cached") item { Empty("Showing last known agent status.") }
     if (data.core != "Unavailable" && visible.isEmpty()) item { Empty("No matching agents") }
-    agentGroups(visible).forEach { (label, agents) ->
+    (if (grouping == "workspace") workspaceAgentGroups(visible, choices) else agentGroups(visible)).forEach { (label, agents) ->
         item(key = "agent-group-$label") { SectionTitle(label, agents.size.toString()) }
         items(agents, key = { "agent-${it.id}" }) { AgentCard(it, data, open, openHerdr, preview) }
     }
 }
 
-private fun LazyListScope.prsContent(data: Snapshot, project: String, onProject: (String) -> Unit, search: String, open: (String?) -> Unit, checking: Boolean) {
-    val visible = data.prs.filter { (project == "All" || project == it.project) && matches(search, "#${it.number}", it.title, it.ticket, it.project) }
+private fun LazyListScope.prsContent(data: Snapshot, project: String, onProject: (String) -> Unit, search: String, open: (String?) -> Unit, checking: Boolean, filter: String, onFilter: (String) -> Unit) {
+    val visible = data.prs.filter { (project == "All" || project == it.project) && matchesPullSearch(it, search) && matchesPullFilter(it, filter, githubCurrent(data)) }
     item { SectionTitle("Pull requests", "${visible.count { it.state == "OPEN" }} open") }
     if (data.projects.size > 1) item { ProjectFilter(data.projects, project, onProject) }
+    item { DataFilter("Status", prFilters, filter, onFilter) }
     if (!checking && !githubCurrent(data)) item { Empty("GitHub: ${data.github}. Cached checks are not current.") }
+    if (!githubCurrent(data) && prFilterNeedsCurrent(filter)) item { Empty("Refresh GitHub to use this filter.") }
     if (visible.isEmpty()) item { Empty("No matching pull requests") }
     items(visible, key = { "pr-${it.number}" }) { PRCard(it, githubCurrent(data), open) }
 }
@@ -1076,6 +1225,7 @@ private fun LazyListScope.attentionContent(data: Snapshot, search: String, open:
     val entries = all.filter { attentionMatches(it, data, search) }
     item { SectionTitle("Attention Center", if (checking || attentionPartial(data)) null else entries.size.toString()) }
     if (noticeMessage != null) item { Empty(noticeMessage) }
+    approvalCapabilityMessage(data)?.let { message -> item { Empty(message) } }
     if (checking) item { Empty("Checking for current requests…") }
     else if (attentionPartial(data)) item { Empty("Some sources are unavailable. There may be other requests.") }
     if (!checking && entries.isEmpty() && !attentionPartial(data)) item {
@@ -1189,6 +1339,10 @@ private fun LazyListScope.approvalItems(data: Snapshot, search: String, review: 
         Text(issue.title, fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium)
         Text(issue.project + " · " + issue.status, style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (issue.labels.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            issue.labels.forEach { StatusTag(it.name, "idle") }
+        }
+        if (!issue.labelsComplete && issue.labels.isNotEmpty()) Empty("Label data incomplete")
         val assigned = data.agents.filter { it.ticket == issue.id }
         if (assigned.isNotEmpty()) Text(assigned.joinToString { agentDisplayName(it.name) + " · " + humanState(it.state) },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -1425,4 +1579,73 @@ private fun ActivityAction(label: String, action: () -> Unit) {
         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
         Text(label)
     }
+}
+
+private fun LazyListScope.workspaceContent(data: Snapshot, open: (String) -> Unit) {
+    val rows = workspaceDashboard(data)
+    item {
+        SectionTitle("Workspace dashboard")
+        Text("Reported agents only. Linked tickets and open PRs use current explicit assignments, not inferred project ownership.", style = MaterialTheme.typography.bodySmall)
+        if (!coreCurrent(data)) Empty("Core is cached or unavailable. Counts are unverified.")
+        if (rows.isEmpty()) Empty("No workspace agents reported.")
+    }
+    items(rows, key = { "workspace-" + it.id }) { row ->
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(row.name, style = MaterialTheme.typography.titleMedium)
+                Text("Reported agents: ${row.agents.size} · Working: ${row.working ?: "Unknown"}", style = MaterialTheme.typography.bodyMedium)
+                Text("Need you: ${row.attention ?: "Unknown"} · Linked tickets: ${row.linkedTickets ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
+                Text("Open linked PRs: ${row.linkedOpenPRs ?: "Unknown"}", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { open(row.id) }) { Text("View agents") }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.feedbackContent(open: (String?) -> Unit) {
+    item {
+        SectionTitle("Send feedback")
+        Text("Report bugs or suggest features for Engineering Ops ${BuildConfig.VERSION_NAME}. Links open public GitHub pages. Nothing from your workspace is attached. Remove private ticket data, terminal output, paths and credentials from reports and screenshots.", style = MaterialTheme.typography.bodyMedium)
+        feedbackLinks.forEach { (label, url) ->
+            OutlinedButton(onClick = { open(url) }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+        }
+    }
+}
+
+@Composable private fun NotificationChoices(prefs: NotificationPreferences, change: (NotificationPreferences) -> Unit) {
+    Text("Notification categories", fontWeight = FontWeight.SemiBold)
+    Text("Controls background notifications only. All approval and agent attention signals except optional decision reminders remain enabled. Alerts tab is unchanged.", style = MaterialTheme.typography.bodySmall)
+    listOf(Triple("CI failures", prefs.ci, prefs.copy(ci = !prefs.ci)),
+        Triple("PR review, changes and conflicts", prefs.pr, prefs.copy(pr = !prefs.pr)),
+        Triple("Agent decision reminders", prefs.decisions, prefs.copy(decisions = !prefs.decisions))).forEach { (label, enabled, next) ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = enabled, onCheckedChange = { change(next) })
+        }
+    }
+}
+private fun LazyListScope.savedViewsContent(available: Boolean, current: SavedView, slots: List<SavedView?>, notice: String?, prefs: NotificationPreferences,
+    save: (Int) -> Unit, apply: (Int) -> Unit, clear: (Int) -> Unit, onAlerts: (NotificationPreferences) -> Unit) {
+    item {
+        SectionTitle("Saved views")
+        Text("Save up to three project, lane, label and PR filter combinations. Search text is not saved. Trusted connection required; apply opens Board and restores PR filters.", style = MaterialTheme.typography.bodySmall)
+        Text("Current: ${current.project} · ${current.labels.keys.size} labels · PR ${current.prFilter}", style = MaterialTheme.typography.bodyMedium)
+        if (!available) Empty("Connect a trusted phone to save or apply views.")
+        notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+    items(3) { i ->
+        val value = slots[i]
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Text("View ${i + 1}", style = MaterialTheme.typography.titleMedium)
+                Text(value?.let { "${it.project} · ${it.labels.keys.size} labels · PR ${it.prFilter}" } ?: "Empty or different scope", style = MaterialTheme.typography.bodySmall)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    TextButton(enabled = available, onClick = { save(i) }) { Text(if (value == null) "Save" else "Replace") }
+                    TextButton(enabled = available && value != null, onClick = { apply(i) }) { Text("Apply") }
+                    TextButton(enabled = available && value != null, onClick = { clear(i) }) { Text("Clear") }
+                }
+            }
+        }
+    }
+    item { NotificationChoices(prefs, onAlerts) }
 }
