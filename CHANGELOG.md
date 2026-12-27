@@ -1,13 +1,13 @@
 # Release notes
 
-## 0.1.25 (build 42, beta candidate)
+## 0.1.25 (build 42, beta)
 
 - Workspace dashboard and group/filter agents by workspace.
 - Searchable any/all Linear label selection, PR filters and three saved local filter views.
 - Optional background notification categories and public feedback links.
 - Improved bridge diagnostics and an optional Windows sign-in task for the independently supervised trusted-device bridge. The task does not start SSH, Core, providers or agents.
-- Existing opt-in request-bound approvals and read-only terminal preview remain; general terminal input is not included in the public candidate.
-- The private development build 41 was installed and connected after manual host recovery. Build 42 requires its own signed artifact and native acceptance.
+- Existing opt-in request-bound approvals and read-only terminal preview remain; general terminal input is not included in the public beta.
+- Build 42 passed Android and bridge CI, CodeQL and signing verification. The signed APK was installed and connected, and the public bridge source passed a read-only live inventory and provider freshness check.
 
 ## 0.1.19 (build 35, beta)
 
